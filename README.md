@@ -22,7 +22,7 @@ npm run build
 
 ### 相关资源
 
-[查看教程文档](http://book.dev.91weather.com)
+[查看教程文档](http://book.dev.91weather.com/shelves/quickearth)
 
 **[在线体验（支持2D和3D的在线开发）](http://qecloud.91weather.com)**
 
