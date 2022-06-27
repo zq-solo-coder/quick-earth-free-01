@@ -26,7 +26,7 @@ npm run build
 
 **[在线体验（支持2D和3D的在线开发）](http://qecloud.91weather.com)**
 
-[访问示范应用（二维）](https://serv.91weather.com)
+[访问示范应用Web版（二维）](https://serv.91weather.com)
 
 扫描下方访问示范应用微信小程序版
 
