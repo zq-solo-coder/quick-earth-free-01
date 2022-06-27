@@ -9,6 +9,10 @@ QE引擎本身的使用需要具备一定的前端代码开发能力，如果还
 
 ### 快速开始
 
+QE支持使用打包器进行模块化开发，也支持直接使用Script标签引入进行开发。
+
+#### 使用Webpack+Typescript开发
+
 ```bash
 # 将代码克隆到本地，也可以在页面直接下载zip包
 git clone https://gitee.com/mofangbao/quick-earth-free
@@ -19,6 +23,19 @@ npm start
 # 打包发布版本
 npm run build
 ```
+[详细教程可以点此查看文档](http://book.dev.91weather.com/books/11b98/page/webpack)
+
+#### 使用Srcipt标签和原生JS开发
+
+本脚手架的umd目录中的js文件是用来在umd模式下开发的，具体可以查看同目录中的index.html，也可以[点此查看详细教程](http://book.dev.91weather.com/books/11b98/page/js)。
+
+
+### 前端工具支持
+
+当前测试支持的有webpack和vite，理论上只要Leaflet和Cesium支持的工具均可以使用。
+
+我们建议使用[Typescript](http://book.dev.91weather.com/books/11b98/page/typescript)
++[React](http://book.dev.91weather.com/books/11b98/page/react)/[Vue](http://book.dev.91weather.com/books/11b98/page/vue)进行开发。
 
 ### 相关资源
 
@@ -38,10 +55,28 @@ npm run build
 
 ![DEMO平台截图](./playground.jpg)
 
-### 关于底层库
+### 常见问题
+
+#### 底层使用了开源库吗
+
+是的。
 
 - 二维上QE使用了[Leaflet](https://github.com/Leaflet/Leaflet)作为底层GIS框架。
 
 - 三维上使用了[Cesium](https://github.com/CesiumGS/cesium)。
 
 **二者均为开源项目。**
+
+我们自研的部分是数据渲染的图层，底层是基于现有轮子的，方便复用社区已有的大量组件。
+
+#### 什么格式的数据才能被QE渲染
+
+QE的数据解析和渲染是分开的，因此本身没有限定数据格式，只是限定了数据结构。
+
+对于矢量数据，只要能转换为GeoJSON形式，即可被渲染。
+
+对于栅格数据，QE本质上定义的是一个一维数组和格点的开始、结束、间隔信息。任意格式的栅格数据只要通过自己编写解析器转换为这个数据结构都可以被渲染。
+
+具体可以参考教程文档中关于数据源方面的描述:
+
+[数据解析器](http://book.dev.91weather.com/books/ed3d2/chapter/821fa)
