@@ -65,8 +65,6 @@ npm run build
 
 - 三维上使用了[Cesium](https://github.com/CesiumGS/cesium)。
 
-**二者均为开源项目。**
-
 我们自研的部分是数据渲染的图层，底层是基于现有轮子的，方便复用社区已有的大量组件。
 
 #### 什么格式的数据才能被QE渲染
