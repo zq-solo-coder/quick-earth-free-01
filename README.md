@@ -25,7 +25,7 @@ npm run build
 ```
 [详细教程可以点此查看文档](http://book.dev.91weather.com/books/11b98/page/webpack)
 
-#### 使用Srcipt标签和原生JS开发
+#### 使用srcipt标签和原生JS开发
 
 本脚手架的umd目录中的js文件是用来在umd模式下开发的，具体可以查看同目录中的index.html，也可以[点此查看详细教程](http://book.dev.91weather.com/books/11b98/page/js)。
 
