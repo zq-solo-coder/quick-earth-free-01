@@ -1,0 +1,13 @@
+{
+  "images": {
+    "wind": "demos/images/wind.png",
+    "wind-arrow": "demos/images/wind.arrow.png"
+  },
+  "stopRules": {
+    "image-wind": "demos/styles/wind.img.rules.json",
+    "image-wind-arrow": "demos/styles/wind.img.arrow.rules.json",
+    "color-precp":"demos/styles/precp.color.rules.json"
+  },
+  "featureStyles": {},
+  "jsonFiles": {}
+}
