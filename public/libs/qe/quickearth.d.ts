@@ -272,6 +272,10 @@ export const consts: {
             * retian的比例，默认通过window对象获取，如果这里设置，则设置为固定值
             */
         retinaRatio: any;
+        /**
+            * 授权文件地址，默认是public/qe.lic
+            */
+        licPath: string;
 };
 
 /**
@@ -7681,6 +7685,12 @@ export function clipGridData(data: GridData, xStart: number, xEnd: number, yStar
     * @returns
     */
 export function clipGridProvider(provider: IGridDataProvider, extent: IDataExtent): IGridDataProvider;
+export function saveGridMesh(gridOptions: IGridDataOptions, name?: string): void;
+export function loadGridMesh(gridOptions: IGridDataOptions, path: string): Promise<{
+        ids: Float32Array;
+        indices: Uint32Array;
+}>;
+export function createTypeArr(dataType: GridDataType, sba: SharedArrayBuffer | ArrayBuffer): Uint8Array | Int8Array | Uint16Array | Int16Array | Uint32Array | Int32Array | Float32Array | Float64Array;
 
 /**
     * 内置的各类切片地图的key
@@ -8722,7 +8732,11 @@ export class LGeoJSONLayer extends LCanvas2DLayer implements IConfigCreatableLay
             * @memberof LGeoJSONLayer
             */
         static EventTypes: {
-                loop: string;
+                loop: string; /**
+                 *
+                 * 是否监听数据源的更新消息，如果监听则更新后自动触发重绘。默认为false。
+                 * @type {boolean}
+                 * @memberof ILGeoJSONLayerOptions
                 beforeDraw: string;
                 afterDraw: string;
                 picked: string;
