@@ -114,6 +114,45 @@ export class IDWScatterInterpolator implements IScatterInterpolator {
         destroy(): void;
 }
 
+export interface IMCBOptions {
+        dataSource: IGridDataProvider;
+        /**
+            * 分析值列表
+            */
+        analysisValues: number[];
+        /**
+            * 如果传入，则当一个分析值完成后会生成一个图层，这样不用等待全部分析完成就可以逐步看到效果
+            */
+        completeOne?: (layer: any, dataSource: IMeshDataProvider) => void;
+        /**
+            * 绘制样式
+            */
+        drawOptions: IVolumeLayerStyleOptions;
+        /**
+            * 图层创建器
+            */
+        layerCreator: (drawOptions: IVolumeLayerStyleOptions, dataSource: IMeshDataProvider) => any;
+        visibleExtent?: {
+                minLon: number;
+                maxLon: number;
+                minLat: number;
+                maxLat: number;
+        };
+}
+export interface IMCBResult {
+        layer: any;
+        dataSource: IMeshDataProvider;
+}
+export const MCBDefaults: {
+        threadCount: number;
+};
+/**
+    * 执行mcb算法
+    * @param options
+    * @returns 当提供了completeOne参数时，返回图层的数组，否则合并到单个图层返回
+    */
+export function mcb(options: IMCBOptions): Promise<IMCBResult>;
+
 /**
     * 二进制数据访问器
     */
@@ -276,6 +315,10 @@ export const consts: {
             * 授权文件地址，默认是public/qe.lic
             */
         licPath: string;
+        /**
+            * wasm库的文件夹路径，默认是 public/libs/wasm
+            */
+        wasmPath: string;
 };
 
 /**
@@ -7315,7 +7358,6 @@ export const isMobile: typeof isMoblie;
     */
 export function isMoblie(strict?: boolean): boolean;
 export function getProperlyWebGLVersion(): number;
-export function better(code: string): string;
 export {};
 
 /**
@@ -8567,6 +8609,248 @@ export function gridOptions2Bounds(options: IGridDataOptions): L.LatLngBounds;
 export function createTileLayer(tileName: string, extraOptions?: L.TileLayerOptions): L.TileLayer;
 
 /**
+    * 支持[time[level]]的格点数据访问器
+    */
+export interface IMeshDataProvider extends ITZDataProvider {
+        /**
+            * 生成Mesh的格点属性，当Mesh是由格点数据生成的时候可以提供
+            */
+        gridOptions?: IGridDataOptions;
+        /**
+            * 额外的元信息
+            */
+        meta: {
+                [key: string]: any;
+        };
+        /**
+            *
+            * 向当前数据源增加一个格点场
+            * @param {number} dimIdx 时间索引号
+            * @param {number} levelIdx 高度索引号
+            * @param {number} levelOfZ 高度值
+            * @param {boolean} setActive 是否设置为当前生效的数据
+            * @return {*}  {IMeshDataProvider}
+            * @memberof IMeshDataProvider
+            */
+        updateMesh(mesh: IMeshCollection, dimIdx: number, levelIdx: number, levelOfZ: number, setActive: boolean): IMeshDataProvider;
+        /**
+            * 获取当前数据访问器中的所有维度数据
+            */
+        allMeshes(): IMeshCollection[][];
+        /**
+            *
+            * 数据源中当前生效的时间索引号，默认是0
+            * @type {number}
+            * @memberof IMeshDataProvider
+            */
+        currentTIdx: number;
+        /**
+            *
+            * 数据源中当前生效的高度层索引号，默认是0
+            * @type {number}
+            * @memberof IMeshDataProvider
+            */
+        currentZIdx: number;
+        /**
+            *
+            * 获取当前生效的整数形式的时间索引号
+            * @return {*}  {number}
+            * @memberof IMeshDataProvider
+            */
+        getIntTIdx(): number;
+        /**
+            *
+            * 获取当前生效的整数形式的高度层索引号
+            * @return {*}  {number}
+            * @memberof IMeshDataProvider
+            */
+        getIntZIdx(): number;
+        /**
+            *
+            * 监听时间索引号发生变化的消息
+            * @param {() => void} cb
+            * @return {*}  {IMeshDataProvider}
+            * @memberof IMeshDataProvider
+            */
+        onTChanged(cb: () => void): IMeshDataProvider;
+        /**
+            *
+            * 监听高度层索引号发生变化的消息
+            * @param {() => void} cb
+            * @return {*}  {IMeshDataProvider}
+            * @memberof IMeshDataProvider
+            */
+        onZChanged(cb: () => void): IMeshDataProvider;
+        /**
+            *
+            * 监听时间和高度索引号发生变化的消息
+            * @param {() => void} cb
+            * @return {*}  {IMeshDataProvider}
+            * @memberof IMeshDataProvider
+            */
+        onTZChanged(cb: () => void): IMeshDataProvider;
+        /**
+            *
+            * 监听时间的整数部分发生变化的消息
+            * @param {() => void} cb
+            * @return {*}  {IMeshDataProvider}
+            * @memberof IMeshDataProvider
+            */
+        onIntTChanged(cb: () => void): IMeshDataProvider;
+        /**
+            *
+            * 监听高度的整数部分发生变化的消息
+            * @param {() => void} cb
+            * @return {*}  {IMeshDataProvider}
+            * @memberof IMeshDataProvider
+            */
+        onIntZChanged(cb: () => void): IMeshDataProvider;
+        /**
+            *
+            * 监听时间和高度的整数部分发生变化的消息
+            * @param {() => void} cb
+            * @return {*}  {IMeshDataProvider}
+            * @memberof IMeshDataProvider
+            */
+        onIntTZChanged(cb: () => void): IMeshDataProvider;
+        /**
+            *
+            * 取消监听时间发生变化的消息
+            * @param {() => void} cb
+            * @return {*}  {IMeshDataProvider}
+            * @memberof IMeshDataProvider
+            */
+        offTChanged(cb: () => void): IMeshDataProvider;
+        /**
+            *
+            * 取消监听高度发生变化的消息
+            * @param {(z: number) => void} cb
+            * @return {*}  {IMeshDataProvider}
+            * @memberof IMeshDataProvider
+            */
+        offZChanged(cb: () => void): IMeshDataProvider;
+        /**
+            *
+            * 取消监听时间高度发生变化的消息
+            * @param {() => void} cb
+            * @return {*}  {IMeshDataProvider}
+            * @memberof IMeshDataProvider
+            */
+        offTZChanged(cb: () => void): IMeshDataProvider;
+        /**
+            *
+            * 取消监听时间整数部分发生变化的消息
+            * @param {() => void} cb
+            * @return {*}  {IMeshDataProvider}
+            * @memberof IMeshDataProvider
+            */
+        offIntTChanged(cb: () => void): IMeshDataProvider;
+        /**
+            *
+            * 取消监听高度整数部分发生变化的消息
+            * @param {() => void} cb
+            * @return {*}  {IMeshDataProvider}
+            * @memberof IMeshDataProvider
+            */
+        offIntZChanged(cb: () => void): IMeshDataProvider;
+        /**
+            *
+            * 取消监听时间高度整数发生变化的消息
+            * @param {() => void} cb
+            * @return {*}  {IMeshDataProvider}
+            * @memberof IMeshDataProvider
+            */
+        offIntTZChanged(cb: () => void): IMeshDataProvider;
+        /**
+            *
+            * 监听当前时间和高度索引所在的格点发生变化的消息
+            * @param {() => void} cb
+            * @return {*}  {IMeshDataProvider}
+            * @memberof IMeshDataProvider
+            */
+        onActiveGridUpdated(cb: () => void): IMeshDataProvider;
+        /**
+            *
+            * 取消监听当前时间和高度索引所在的格点发生变化的消息
+            * @param {() => void} cb
+            * @return {*}  {IMeshDataProvider}
+            * @memberof IMeshDataProvider
+            */
+        offActiveGridUpdated(cb: () => void): IMeshDataProvider;
+}
+/**
+    * 格点数据访问器构造参数
+    */
+export interface IMeshDataProviderOptions {
+        /**
+            *
+            * updateMesh的最大时间维度，小于等于0表示没有限制。默认为0。
+            * 当设置的数值小于当前初始化的时候已经存在的时次数时将会自动设置为当前已经存在的时次数
+            * 启用限制之后，当调用addGridTo方法时，如果已经达到数量，则自动将第一个时次移除
+            * @type {number}
+            * @memberof IMeshDataProviderBaseOptions
+            */
+        gridOptions?: IGridDataOptions;
+}
+/**
+    * 格点数据访问器基础类型，抽象类
+    */
+export class MeshDataProvider extends Evented implements IMeshDataProvider {
+        protected options: IMeshDataProviderOptions;
+        gridOptions?: IGridDataOptions;
+        /**
+            * 构建格点数据访问器，抽象类，不可直接创建
+            * @param options 构建参数
+            */
+        constructor(meshes: IMeshCollection[][], options?: IMeshDataProviderOptions);
+        /**
+            * 数据元信息（头信息）
+            */
+        meta: {
+                [key: string]: any;
+        };
+        meshOptions: IMeshDataOptions;
+        protected mc: IMeshCollection[][];
+        allMeshes(): IMeshCollection[][];
+        protected addMeshTo(grid: IMeshCollection, dimIdx: number, levelIdx: number, levelOfZ: number, setActive: boolean, meshes: IMeshCollection[][]): this;
+        /**
+            * 获取当前时间维度值，可能为小数
+            */
+        get currentTIdx(): number;
+        /**
+            * 设置当前时间维度值，如果超过了数据中的时间维度，则不执行任何操作
+            */
+        set currentTIdx(idx: number);
+        /**
+            * 获取当前高度维度值，可能为小数
+            */
+        get currentZIdx(): number;
+        /**
+            * 设置当前层次维度信息，当设置超出维度范围时，不执行操作
+            */
+        set currentZIdx(idx: number);
+        getGrid(dim?: any, level?: any): IMeshCollection;
+        allGrids(): IMeshCollection[][];
+        updateMesh(grid: IMeshCollection, dimIdx: number, levelIdx: number, levelOfZ: number, setActive: boolean): IMeshDataProvider;
+        getIntTIdx(): number;
+        getIntZIdx(): number;
+        onTChanged(cb: () => void): IMeshDataProvider;
+        onZChanged(cb: () => void): IMeshDataProvider;
+        onTZChanged(cb: () => void): IMeshDataProvider;
+        onIntTChanged(cb: () => void): IMeshDataProvider;
+        onIntZChanged(cb: () => void): IMeshDataProvider;
+        onIntTZChanged(cb: () => void): IMeshDataProvider;
+        offTChanged(cb: () => void): IMeshDataProvider;
+        offZChanged(cb: () => void): IMeshDataProvider;
+        offTZChanged(cb: () => void): IMeshDataProvider;
+        offIntTChanged(cb: () => void): IMeshDataProvider;
+        offIntZChanged(cb: () => void): IMeshDataProvider;
+        offIntTZChanged(cb: () => void): IMeshDataProvider;
+        onActiveGridUpdated(cb: () => void): IMeshDataProvider;
+        offActiveGridUpdated(cb: () => void): IMeshDataProvider;
+}
+
+/**
   * PolyLine class
   *
   * @author Yaqiang Wang
@@ -8732,14 +9016,10 @@ export class LGeoJSONLayer extends LCanvas2DLayer implements IConfigCreatableLay
             * @memberof LGeoJSONLayer
             */
         static EventTypes: {
-                loop: string; /**
-                 *
-                 * 是否监听数据源的更新消息，如果监听则更新后自动触发重绘。默认为false。
-                 * @type {boolean}
-                 * @memberof ILGeoJSONLayerOptions
                 beforeDraw: string;
                 afterDraw: string;
                 picked: string;
+                loop: string;
         };
         /**
             * 开启后maskout将失效
@@ -9630,6 +9910,21 @@ export interface ILGLObj {
     draw(context: ILGLContext): ILGLObj;
     destroy(context: ILGLContext): void;
     setVisible(visible: boolean): ILGLObj;
+}
+
+export interface IMeshDataOptions {
+    tCount: number;
+    zValues?: number[];
+}
+export interface IMeshObject {
+    vertices: BufferArray;
+    indices?: BufferArray;
+    properties?: {
+        [key: string]: any;
+    };
+}
+export interface IMeshCollection {
+    meshes: IMeshObject[];
 }
 
 export class WCPointD {
