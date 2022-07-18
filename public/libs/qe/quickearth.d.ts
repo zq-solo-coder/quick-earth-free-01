@@ -123,7 +123,7 @@ export interface IMCBOptions {
         /**
             * 如果传入，则当一个分析值完成后会生成一个图层，这样不用等待全部分析完成就可以逐步看到效果
             */
-        completeOne?: (layer: any) => void;
+        completeOne?: (layer: any, dataSource: IMeshDataProvider) => void;
         /**
             * 绘制样式
             */
@@ -7732,8 +7732,7 @@ export function loadGridMesh(gridOptions: IGridDataOptions, path: string): Promi
         ids: Float32Array;
         indices: Uint32Array;
 }>;
-export function createTypeArr(dataType: GridDataType, sba: SharedArrayBuffer | ArrayBuffer): //@ts-ignore
-import("../core/type.def").BufferArray;
+export function createTypeArr(dataType: GridDataType, sba: SharedArrayBuffer | ArrayBuffer): Uint8Array | Int8Array | Uint16Array | Int16Array | Uint32Array | Int32Array | Float32Array | Float64Array;
 
 /**
     * 内置的各类切片地图的key
