@@ -7732,7 +7732,8 @@ export function loadGridMesh(gridOptions: IGridDataOptions, path: string): Promi
         ids: Float32Array;
         indices: Uint32Array;
 }>;
-export function createTypeArr(dataType: GridDataType, sba: SharedArrayBuffer | ArrayBuffer): Uint8Array | Int8Array | Uint16Array | Int16Array | Uint32Array | Int32Array | Float32Array | Float64Array;
+export function createTypeArr(dataType: GridDataType, sba: SharedArrayBuffer | ArrayBuffer): //@ts-ignore
+import("../core/type.def").BufferArray;
 
 /**
     * 内置的各类切片地图的key
