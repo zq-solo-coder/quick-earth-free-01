@@ -294,6 +294,10 @@ export const consts: {
                         name: string;
                         zIdx: number;
                 };
+                bellowtile: {
+                        name: string;
+                        zIdx: number;
+                };
         };
         /**
             * 默认缺测值 999999
@@ -319,6 +323,10 @@ export const consts: {
             * wasm库的文件夹路径，默认是 public/libs/wasm
             */
         wasmPath: string;
+        /**
+            * worker的路径，默认是 public/libs/workers
+            */
+        workerPath: string;
 };
 
 /**
@@ -1992,6 +2000,7 @@ export class GridData {
             * @param callback 数据处理函数
             */
         forEach(callback: (val: any, idx: any, raw: any) => void): void;
+        forEachRealValue(callback: (val: any, idx: any, raw: any) => void): void;
         /**
             * 以二维方式遍历当前网格，逐点处理（y外层，x内层）
             * @param callback 数据处理函数
@@ -2357,7 +2366,7 @@ export interface IPixelLayerStyle3DOptions extends IPixelLayerStyleOptions, IGri
             * @type {boolean}
             * @memberof IPixelLayerStyle3DOptions
             */
-        opacue?: boolean;
+        opaque?: boolean;
         /**
             * 数据的高度，noHeight为ture时该设置失效
             */
@@ -2509,7 +2518,7 @@ export class PixelLayerStyle3D extends PixelLayerStyle {
             * @type {boolean}
             * @memberof PixelLayerStyle3D
             */
-        opacue: boolean;
+        opaque: boolean;
         /**
             *高度值，noHeight为true时该设置失效，默认为0
             *
@@ -2817,6 +2826,132 @@ export class VolumeLayerStyle extends GridGLBaseStyle<IVolumeLayerStyleOptions> 
         visibleExtent: IDataExtent;
         samplingRate: number;
         protected _update(options: IVolumeLayerStyleOptions, reinit: boolean): void;
+}
+export interface IGeometry3DLayerStyleOptions {
+        /**
+            * 是否关闭光照效果，true表示不启用，默认为false
+            */
+        flat?: boolean;
+        /**
+            * vec3,固定的漫反射颜色，会与数据的颜色混合，默认为0，即完全使用数据的颜色
+            */
+        diffuse?: GridStaticColorFieldGL;
+        /**
+            * vec3 物体本身的放射光，默认为不发射光
+            */
+        emission?: GridStaticColorFieldGL;
+        /**
+            * 全局透明度，会与颜色中的透明度混合叠加，默认为1
+            */
+        globalOpacity?: number;
+        /**
+            * 镜面（高光）反射参数，[0-1]，默认为0，
+            */
+        specular?: number;
+        /**
+            * 光泽度，默认1.0，数值越大，高光越趋向于聚集到一点，否则越平铺
+            */
+        shininess?: number;
+        /**
+            *
+            * 格点颜色
+            * @type {GridColorFieldGL}
+            * @memberof IGeometry3DLayerStyleOptions
+            */
+        fillColor?: GridColorFieldGL;
+        /**
+            *
+            * 显示方式
+            * @type {GridDataGLFillMode}
+            * @memberof IGeometry3DLayerStyleOptions
+            */
+        fillMode?: GridDataGLFillType;
+        /**
+            * bitmap形式的色例配置（优先级高于fillColor）
+            *
+            * @type {BitmapColorScaleFieldGL}
+            * @memberof IGeometry3DLayerStyleOptions
+            */
+        colorScale?: BitmapColorScaleFieldGL;
+        /**
+            * 是否不透明，默认true
+            *
+            * @type {boolean}
+            * @memberof IGeometry3DLayerStyleOptions
+            */
+        opaque?: boolean;
+        /**
+            * z轴拉伸系数，默认为1
+            */
+        zScale?: number;
+}
+export class Geometry3DLayerStyle extends GridGLBaseStyle<IGeometry3DLayerStyleOptions> {
+        static DefaultOptions: IGeometry3DLayerStyleOptions;
+        /**
+         * 是否关闭光照效果，true表示不启用，默认为false
+         */
+        flat?: boolean;
+        /**
+            * vec3,固定的漫反射颜色，会与数据的颜色混合，默认为0，即完全使用数据的颜色
+            */
+        diffuse?: Spectra;
+        /**
+            * vec3 物体本身的放射光，默认为不发射光
+            */
+        emission?: Spectra;
+        /**
+            * 全局透明度，会与颜色中的透明度混合叠加，默认为1
+            */
+        globalOpacity?: number;
+        /**
+            * 镜面（高光）反射参数，[0-1]，默认为0，
+            */
+        specular?: number;
+        /**
+            * 光泽度，默认1.0
+            */
+        shininess?: number;
+        /**
+            *
+            * 格点颜色
+            * @type {GridColorFieldGL}
+            * @memberof Geometry3DLayerStyle
+            */
+        fillColor?: StopRules;
+        /**
+            *
+            * 显示方式
+            * @type {GridDataGLFillMode}
+            * @memberof Geometry3DLayerStyle
+            */
+        fillMode: GridDataGLFillMode;
+        /**
+            * bitmap形式的色例配置（优先级高于fillColor）
+            *
+            * @type {BitmapColorScaleFieldGL}
+            * @memberof Geometry3DLayerStyle
+            */
+        colorScale?: BitmapColorScaleGL;
+        /**
+            * 是否不透明，默认true
+            *
+            * @type {boolean}
+            * @memberof Geometry3DLayerStyle
+            */
+        opaque: boolean;
+        /**
+            * 原始数据中z轴被拉伸的系数，默认为1
+            *
+            * 注意：此zScale与其他图层中的zScale意义有所区别，不是在此图层中直接进行拉伸，而是指传入图层的顶点数据有没有被拉伸过
+            *
+            * 如果传入图层的顶点数据被拉升了2倍，那么这里就要设置为2，否则在根据格点数据进行高度层填色的时候，会出现填色值与实际值不对应的情况
+            *
+            * @type {number}
+            * @memberof Geometry3DLayerStyle
+            */
+        zScale: number;
+        constructor(options: IGeometry3DLayerStyleOptions);
+        protected _update(options: IGeometry3DLayerStyleOptions, reinit: boolean): void;
 }
 
 /**
@@ -5737,6 +5872,38 @@ export class TifGridDataProvider extends GridDataProviderBase {
 }
 export {};
 
+export interface IMicapsDiamond14Meta {
+    year: number;
+    mon: number;
+    day: number;
+    hour: number;
+    period: number;
+    time: Date;
+    title: string;
+}
+export interface IMicapsDiamond14FeatureProviderOptions {
+}
+export class MicapsDiamond14FeatureProvider extends FeatureDataProviderBase {
+    constructor(data: string, options?: IMicapsDiamond14FeatureProviderOptions);
+    protected features: FeatureCollection<Geometry, {
+        [name: string]: any;
+    }>;
+    protected featuresMap: {
+        [key: string]: Feature<Geometry, {
+            [name: string]: any;
+        }>;
+    };
+    meta: IMicapsDiamond14Meta;
+    protected _updateFeatures(data: any): void;
+    getFeatures(): FeatureCollection<Geometry, {
+        [name: string]: any;
+    }>;
+    getFeature(fid: string): Feature<Geometry, {
+        [name: string]: any;
+    }>;
+    static qeName: string;
+}
+
 /**
     * 数据源动画服务构建参数
     */
@@ -6506,6 +6673,131 @@ export interface ITracingServiceOptions<TLayer, TLayerOptions> {
         layerCreator: (layerOptions: TLayerOptions, dataSource: IFeaturesProvider, drawOptions: IFeatureStyleOptions | FeatureStyle | string) => TLayer;
 }
 /**
+    * 流线的追踪配置
+    *
+    * @export
+    * @interface ITracingStreamlineOptions
+    * @template TLayer
+    * @template TLayerOptions
+    */
+export interface ITracingStreamlineOptions {
+        /**
+            *
+            * 用于追踪的数据源
+            * @type {IGridDataProvider}
+            * @memberof ITracingStreamlineOptions
+            */
+        dataSource: IWindDataProvider;
+        /**
+            * 缺测值，如果不传入则使用数据中的缺测值
+            */
+        undef?: number;
+        /**
+            * 追踪算法的积分步长，单位是米，默认是数据的水平分辨率*55000，大约为网格分辨率的一半
+            *
+            * 用于控制追踪的精确度，步长越小越精确，计算耗时越长，通常设置为网格分辨率的一半即可
+            *
+            * 该参数需要结合allLoop和stayLoop参数设置，避免追踪未完成或者长时间停留在相同的网格点（速度很小时）
+            */
+        step?: number;
+        /**
+            * 水平方向的追踪密度，默认是数据的xDelta，用于控制结果的疏密
+            *
+            * 数据越小越密集，计算越耗时，建议设置为略小于或等于数据的水平分辨率的小值
+            */
+        hReso?: number;
+        /**
+            * 垂直方向的追踪密度，默认是1000米，越小越耗时，建议设置为数据的垂直分辨率相同或略小
+            */
+        vReso?: number;
+        /**
+            * 每条流线允许的最大迭代分析次数，默认是50000，避免由于参数设置不合理导致的无法退出
+            */
+        allLoop?: number;
+        /**
+            * 每条流线在同一个点停留的最大迭代次数，默认为10次，即如果连续前进10次还没有跳出该格点则停止分析
+            *
+            * 用于在风速很小时停止分析
+            */
+        stayLoop?: number;
+        /**
+            * 线条的最少点数，默认为10，即点数小于该数量的线条不会被返回
+            *
+            * 用于排除零散的分析线条
+            */
+        lineMinCount?: number;
+        /**
+            * 是否分析反方向，默认true
+            */
+        backward?: boolean;
+        /**
+            * 分析的z层次索引，从0开始，-1表示分析整层数据
+            *
+            * 当设置了wProvider切dataSource层次信息与垂直速度一致时候，默认为-1，否则默认为0
+            */
+        zIdx?: number;
+        /**
+            * 线程数量，默认为1，需要综合任务总数和cpu核心数，线程调度存在一定的数据复制成本，如果显示的比较稀疏，需要的line数量较少，建议设置为单线程
+            *
+            * 一般情况下建议单线程分析，这样可以获得视觉上较好的结果（互相遮盖的线条进行了去重）
+            *
+            * 多线程由于浏览器限制无法方便的在http模式下支持实时共享各个线程的状态，因此无法进行快速去重，可能会出现较多的离得很近的线条
+            */
+        threadCount?: number;
+        /**
+            * 希望分析到的线条的数量，用于确定分析的次数，而非表示最终返回的结果中的线条数量
+            * 默认为1000，数量越大分析耗时越长，但是分布会更均匀
+            */
+        lineCount?: number;
+        /**
+            * 每个批次分析的线条数量，如设置为500，当lineCount为1000的时候，则需要分两个批次提交
+            *
+            * 默认为Max(parseInt(lineCount/threaCount)+1,threadCount)
+            *
+            * 不建议修改默认值
+            */
+        batchSize?: number;
+        /**
+            * z方向的拉升系数，为了更好的观察高度层上的变化，建议对z轴高度进行拉升，默认为1
+            *
+            * 此参数不改变uvw之间的速度比例
+            */
+        zScale?: number;
+        /**
+         * 是否禁用密度控制，默认为false，禁用后会增加分析耗时，需要通过调整最大允许迭代次数和同一个点最多停留次数来控制分析结束的条件
+         */
+        disableDensityControl?: boolean;
+        /**
+            * 位置生成器，默认是随机点，当zValues长度大于1时会生成带高度的点
+            */
+        seedGenerator?: (i: any) => number[];
+        /**
+            * 是否仅返回二维点，默认false
+            */
+        point2D?: boolean;
+        /**
+            * 是否需要生成管线，默认false
+            */
+        needVolume?: boolean;
+        /**
+            * 生成管线的参数
+            */
+        volumeOptions?: {
+                /**
+                    * 平滑系数，默认为1，越高越平滑，计算时间越久
+                    */
+                tubularSegmentsTimes?: number;
+                /**
+                    * 管道半径，单位是米，默认3000米
+                    */
+                radius?: number;
+                /**
+                    * 管道圆边的数量[1-360]，默认45，越大管线越圆，计算越耗时
+                    */
+                radiusSegment?: number;
+        };
+}
+/**
     * 等值线色斑图追踪服务
     *
     * @export
@@ -6636,6 +6928,46 @@ export class TracingService<TLayer, TLayerOptions> {
             * @memberof TracingService
             */
         tracingContourShadedFromPointsWASM(options: ITracingContourShadedFromPointsOptions<TLayer, TLayerOptions>): Promise<IWContourlineResult<TLayer>>;
+        /**
+            * 对格点数据进行风流场追踪，分析的结果是矢量provider
+            * 对于显示静态风流场，可以添加一个箭头来表示风的方向，矢量样式需要一个箭头方向朝右的图片来作为贴图
+            * 参考配置如下（贴图为32x32，显示为16x16，以便在Retina屏下获得较好的效果）：
+            * {
+                        polyline: {
+                                color: "black",
+                                label: [
+                                        {
+                                                image: {
+                                                        data: "arrow#res",  //arrow为贴图的资源id，关于资源的使用请参考文档
+                                                        size: [16, 16],
+                                                        offset: [-8, -8]
+                                                }
+                                        }
+                                ],
+                                labelAutoFlip: false  //务必设置为false，避免系统自动翻转箭头的方向
+                        }
+                }
+            * @param options 追踪选项
+            * @param completeOne 当一个批次追踪结束时的回调，一般用于大量数据时分批渐进显示，可以提供较好的用户体验。也可以直接等最终全部分析完成再显示
+            * @returns 分析出来的矢量provider
+            */
+        tracingStreamLinesAsync(options: ITracingStreamlineOptions, completeOne?: (data: {
+                /**
+                    * 当前批次的原始点结果
+                    */
+                streamlines: number[][][];
+                /**
+                    * 到当前为止所有已经分析出来的结果
+                    */
+                allFC: GeoJSON.FeatureCollection<GeoJSON.LineString>;
+                /**
+                    * 当前批次分析出来的结果
+                    */
+                fc: GeoJSON.FeatureCollection<GeoJSON.LineString>;
+        }) => void): Promise<{
+                provider: GeoJSONFeatureProvider;
+                streamlines: number[][][];
+        }>;
 }
 
 /**
@@ -7204,6 +7536,10 @@ export interface IVectorMapToolOptions {
             * 是否在绘制下一个之前自动清除上一个，默认false
             */
         autoClear?: boolean;
+        /**
+            * 绘制过程中是否锁定地图，默认false
+            */
+        lockMapWhenPlot?: boolean;
 }
 /**
     * 地图矢量绘制工具
@@ -7229,6 +7565,13 @@ export abstract class VectorMapTool extends Evented implements IMapTool {
                 pointAdd: string;
         };
         /**
+            * 鼠标按下多久视为拖动地图，不执行绘制响应，默认500ms
+            *
+            * @static
+            * @memberof VectorMapTool
+            */
+        static PointDownAsDragTime: number;
+        /**
             * 构建 VectorMapTool
             * @param {IVectorMapToolOptions} options 构建参数
             * @memberof VectorMapTool
@@ -7242,6 +7585,8 @@ export abstract class VectorMapTool extends Evented implements IMapTool {
         protected properties: any;
         protected dragging: boolean;
         protected movePointAdded: boolean;
+        protected draggingMoved: boolean;
+        protected pointDownTime: number;
         protected drawId: string;
         protected tempLineShape: PlotPolyline;
         protected map: any;
@@ -7505,6 +7850,13 @@ export function getUVFromSD(sd: number[]): number[];
     */
 export function getJSON(path: string): Promise<any>;
 /**
+    * 读取文本数据，支持zip压缩包
+    * @param path 数据路径
+    * @param forceUnzip 是否强制视为压缩包，默认false。为了避免数据被迅雷之类拦截，可以修改压缩包后缀并设置为强制解压
+    * @returns 文件的文本内容
+    */
+export function getText(path: string, forceUnzip?: boolean): Promise<any>;
+/**
     * 获取zip打包后的JSON数据
     *
     * @export
@@ -7521,7 +7873,7 @@ export function getJSONZip(path: string): Promise<any>;
     * @param {OutputType} [type="arraybuffer"] 压缩包中的文件类型
     * @param forceUnzip 是否强制进行解压缩，用于后缀非zip的文件或者数据流进行解压操作
     */
-export function getBinary(path: string, filter?: (fileInfo: JSZipObject) => boolean, type?: OutputType | ((fileInfo: JSZipObject) => OutputType), forceUnzip?: boolean): Promise<any[]>;
+export function getBinary(path: string, filter?: (fileInfo: JSZipObject) => boolean, type?: OutputType | ((fileInfo: JSZipObject) => OutputType), forceUnzip?: boolean, eachFile?: (content: any, fileInfo: JSZipObject, fileCount: number) => void): Promise<any[]>;
 /**
     *获取一系列二进制数据，支持解压缩
     *
@@ -7607,6 +7959,17 @@ export function interpColor(color1: {
     * @return {*}  {number}
     */
 export function getGridPosIndex(start: number, interval: number, current: number): number;
+/**
+    * 根据一维索引号获取二维索引号
+    * @param pos1D 在一维中的索引号
+    * @param xSize
+    * @returns
+    */
+export function getPos2DFrom1D(pos1D: number, xSize: number): {
+        x: number;
+        y: number;
+};
+export function getPos1DFrom2D(x: number, y: number, xSize: number): number;
 /**
     * 检查该值是否被定义。正常值返回true，未定义（undefined or null or NaN）返回false
     *
@@ -7732,8 +8095,32 @@ export function loadGridMesh(gridOptions: IGridDataOptions, path: string): Promi
         ids: Float32Array;
         indices: Uint32Array;
 }>;
-export function createTypeArr(dataType: GridDataType, sba: SharedArrayBuffer | ArrayBuffer): //@ts-ignore
-import("../core/type.def").BufferArray;
+export function createTypeArr(dataType: GridDataType, sba: SharedArrayBuffer | ArrayBuffer): Uint8Array | Int8Array | Uint16Array | Int16Array | Uint32Array | Int32Array | Float32Array | Float64Array;
+export function loadAllImages(images: string[]): Promise<{
+        [key: string]: HTMLImageElement;
+}>;
+export function randomValueInRange(min: number, max: number): number;
+/**
+    * 获取数据空间内的一个随机点
+    * @param options
+    * @param withZ
+    */
+export function randomPointInGrid(options: IGridDataOptions, withZ?: boolean): number[];
+/**
+    * 根据中心点和宽高构建一个缓冲的矩形
+    * @param lat 中心纬度
+    * @param lon 中心经度
+    * @param width 宽度
+    * @param height 高度
+    */
+export function bufferExtent(lat: number, lon: number, width: number, height: number): IDataExtent;
+/**
+    * 压高公式
+    * @param p 气压
+    * @param p0 地面气压，默认为标准大气压 1013.225
+    * @returns 高度
+    */
+export function p2h(p: number, p0?: number): number;
 
 /**
     * 内置的各类切片地图的key
@@ -8574,6 +8961,10 @@ export interface ILMapboxGLLayerOptions extends L.LayerOptions {
         interactive?: boolean;
         accessToken?: string;
         className?: string;
+        /**
+            * 是否保留绘制缓冲帧，默认false，保留会增加内存占用，但是支持html2canvas的截图
+            */
+        preserveDrawingBuffer?: boolean;
 }
 /**
     * 建议只使用该图层进行矢量地图的展示，不建议进行数据呈现
@@ -8604,6 +8995,30 @@ export class LMapboxGLLayer extends L.Layer implements IConfigCreatableLayer {
         getContainer(): HTMLElement;
         getPaneName(): string;
         static qeName: string;
+}
+
+export interface ILAxisLayerOptions extends ILCanvasLayerOptions {
+        /**
+            * 坐标轴样式配置
+            * 在该图层中，不支持的配置有：
+            * clip和drawCopy属性，会自动设置为false
+            * padding配置，会自动设置为0
+            */
+        axisOptions?: IBorderAxisOptions;
+        /**
+            * 固定模式，默认是screen
+            * geo表示经纬度固定，通常用于在地图的指定范围绘制经纬度边框，
+            * 当axisOptions中的sourceLt和sourceRb均设置正确的经纬度时才生效，否则即值为geo，也会自动调整为screen模式。
+            * screen表示屏幕坐标固定，通常用于在屏幕指定区域内绘制经纬度边框，
+            * 如果axisOptions中的sourceLt和sourceRb没有设置时，默认分别为[0,0]和[map.width,map.height]，即绘制全屏的经纬度边框
+            */
+        fixedMode?: "geo" | "screen";
+}
+export class LAxisLayer extends LCanvas2DLayer {
+        static DefaultOptions: ILAxisLayerOptions;
+        constructor(options?: ILAxisLayerOptions);
+        protected layerOptions: ILAxisLayerOptions;
+        protected onRedraw(params: ILCanvasRedrawParams): void;
 }
 
 export function gridOptions2Bounds(options: IGridDataOptions): L.LatLngBounds;
@@ -8958,6 +9373,10 @@ export interface ILGeoJSONLayerOptions extends ILCanvasLayerOptions {
             * 如果希望点本身也支持碰撞检测，请开启该选项，同时设置样式中的avoidCollision为true。
             */
         allowPointCollisionDetect?: boolean;
+        /**
+            * 当绘制线条和多边形的时候，避免点重叠导致的锯齿，丢弃指定像素距离内的点。默认为3，0表示不丢弃任何点。
+            */
+        pixelDropNum?: number;
 }
 /**
     * 拾取到的对象定义
@@ -9408,12 +9827,20 @@ export interface IBorderAxisSingleOptions {
             */
         label: IBorderAxisLabelOptions;
         /**
-            * 第一个标签的偏移量（像素）
+            * 第一个标签的偏移量（像素）,仅当未提供start值生效
             *
             * @type {number}
             * @memberof IBorderAxisSingleOptions
             */
         startOffset?: number;
+        /**
+            * 开始进行标注的经度或者纬度，如果设置该值，则不根据绘制的开始点以及偏移来计算坐标位置，直接使用该点的屏幕坐标开始绘制
+            */
+        start?: number;
+        /**
+            * 结束标注的经度或者纬度，如果不设置该值，则一直绘制到超出区域之前，如果设置该值，则绘制到超出区域之前或者超出该值之前
+            */
+        end?: number;
         /**
             * 最后一个标签的偏移量（像素）
             *
@@ -9499,7 +9926,7 @@ export interface IBorderAxisLabelOptions {
             * @type {number}
             * @memberof IBorderAxisLabelOptions
             */
-        textColor?: number;
+        textColor?: string;
         /**
             * 是否斜体字
             *
@@ -9535,6 +9962,10 @@ export interface IBorderAxisLabelOptions {
             * @memberof IBorderAxisLabelOptions
             */
         offsetY?: number;
+        /**
+            * 标签转换器，用于给标签显示自定义的值
+            */
+        converter?: (label: string, lon: number, lat: number, sx: number, sy: number) => string;
 }
 /**
     * 刻度属性
@@ -9564,6 +9995,11 @@ export interface IBorderAxisTickOptions {
             * @memberof IBorderAxisTickOptions
             */
         tickLength?: number;
+        /**
+            * 绘制的间隔，单位是度。
+            * 如果设置该值，则不根据绘制区域的宽度自动计算间隔，一直绘制到超出边界前一个点，或者指定的结束位置
+            */
+        tickInterval?: number;
 }
 /**
     * 轴线属性
@@ -9708,14 +10144,6 @@ export interface IBorderAxisOptions {
             */
         topAxis?: IBorderAxisSingleOptions;
         /**
-            * 是否绘制为副本，如果是，则会生成一个canvas副本用于绘制，保留原始canvas信息不便。否则根据参数将原始canvas进行修改并绘制
-            * 默认false
-            *
-            * @type {boolean}
-            * @memberof IBorderAxisOptions
-            */
-        drawCopy?: boolean;
-        /**
             * 参数中传入的canvas的开始绘制位置，默认[0,0]
             *
             * @type {L.Point}
@@ -9730,29 +10158,6 @@ export interface IBorderAxisOptions {
             */
         sourceRb?: L.Point;
         /**
-            * 绘制的开始位置在原始地图中的屏幕坐标（截图开始的坐标）
-            *
-            * @type {{
-            *         xMin: number;
-            *         yMin: number;
-            *     }}
-            * @memberof IBorderAxisOptions
-            */
-        screenRange: {
-                /**
-                    * x坐标
-                    *
-                    * @type {number}
-                    */
-                xMin: number;
-                /**
-                    * y坐标
-                    *
-                    * @type {number}
-                    */
-                yMin: number;
-        };
-        /**
             * 基于此canvas中的内容进行绘制
             *
             * @type {HTMLCanvasElement}
@@ -9762,10 +10167,29 @@ export interface IBorderAxisOptions {
         /**
             * 背景色，默认白色
             *
+            * 仅clip为true时生效
+            *
             * @type {string}
             * @memberof IBorderAxisOptions
             */
         backgroundColor?: string;
+        /**
+            * 是否进行裁剪（从sourceLt到sourceRb），默认true
+            * clip时会创建临时canvas进行绘制，不会对原始传入的canvas进行修改
+            */
+        clip?: boolean;
+        /**
+            * 缩放系数，如果不配置，则当consts.checkRetina开始时则默认使用顺序为当前系统配置>window.devicePixelRatio>1。不开启则为1
+            *
+            * 仅当clip为true的时候生效。（clip为false的时候直接在原始canvas上绘制，如果要支持retina则默认是在外部已经设置好）
+            */
+        ratio?: number;
+        /**
+            * 传入的canvas的缩放系数，默认为1,。
+            *
+            * 仅当clip为true时生效。（clip为false的时候直接在原始canvas上绘制，如果要支持retina则默认是在外部已经设置好）
+            */
+        sourceRatio?: number;
 }
 export class BorderAxisTool {
         static defaultBorderAxisSingle: {
@@ -9800,7 +10224,7 @@ export class BorderAxisTool {
         static defaultBorderAxisOptions: IBorderAxisOptions;
         constructor(options: IBorderAxisOptions);
         static defaultPadding: number;
-        draw(): HTMLCanvasElement;
+        draw(sourceLt?: L.Point, sourceRb?: L.Point): HTMLCanvasElement;
 }
 
 export interface ILDistanceMapToolOptions {
@@ -9879,7 +10303,7 @@ export interface ILGLLineOptions {
     static?: boolean;
 }
 export class LGLLine implements ILGLObj {
-    constructor(options: ILGLLineOptions);
+    constructor(options?: ILGLLineOptions);
     protected options: ILGLLineOptions;
     protected dataSource: IFeaturesProvider;
     protected drawOptions: PolylineStyle;
