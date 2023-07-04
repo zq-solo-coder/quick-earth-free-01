@@ -32,7 +32,10 @@
     "sourceMap": true,
     "baseUrl": ".",
     "paths": {
-      "quickearth":["public/libs/qe/quickearth.d.ts"]
+      "quickearth":["public/libs/qe/quickearth.d.ts"],
+      "cesium*": [
+        "./public/libs/cesium/Cesium/Cesium.d.ts"
+      ]
     }
   },
   "include": [

@@ -1,12 +1,13 @@
 import L from "leaflet"
-import { init, LMap, createTileLayer, predefinedImageTiles, consts, resourceService, IPixelLayerStyleOptions, GridDataGLFillMode, LGridLabelLayer, IGridDataOptions, ensureGridDataOptions, GrayImageGridDataProvider, GridDataType, LPixelLayer } from "quickearth";
+import { init, LMap, createTileLayer, predefinedImageTiles, consts, resourceService, IPixelLayerStyleOptions, GridDataGLFillMode, LGridLabelLayer, IGridDataOptions, ensureGridDataOptions, GrayImageGridDataProvider, GridDataType, LPixelLayer, IPixelLayerStyle3DOptions, CPixelLayer, CView, IConfigCreatableLayer } from "quickearth";
 
-init("f17d186a2e692c9f6f2e79e48b270012");
 const map = new LMap("map", { crs: L.CRS.EPSG3857, fadeAnimation: false, zoomControl: false }).setView([25.5, 116.5], 7);
 const tileLayer = createTileLayer(predefinedImageTiles.windy, { pane: consts.customPanes.topmap.name });
 map.addLayer(tileLayer);
+const view = new CView("map3d");
+view.goto(116.5, 25.5, 2000000, { pitch: -30, duration: 0.5 });
 
-const showGridVal = async () => {
+const createPrecpLayer = async (is3D = false) => {
     const gridOptions: IGridDataOptions = {
         xStart: 0,
         // xDelta: 0.25,
@@ -32,33 +33,25 @@ const showGridVal = async () => {
         fillColor: "color-precp#res",
         fillMode: GridDataGLFillMode.pixel1
     };
-    const layer = new LPixelLayer({
-        debugShowPerformance: true,
-        name: "格点降水渐变填色"
-    }).setDrawOptions(style).setDataSource(provider);
-    map.addLayer(layer);
-    const labelLayer = new LGridLabelLayer({
-        name: "格点填值",
-        ignoreRetina:false
-    }).setDrawOptions({
-        text: {
-            data: "#decimal?len=1",
-            // backColor: "rgba(255,255,255,0.2)",
-            color: "black",
-            strokeWidth:1,
-            visible: (val: number) => {
-                return val >= 0.01;
-            }
-            //strokeColor: "white",
-            //strokeWidth: 2
-        }
-    }).setDataSource(provider);
-    map.addLayer(labelLayer);
+    let layer: IConfigCreatableLayer;
+    if (is3D) {
+        const style3d = style as IPixelLayerStyle3DOptions;
+        style3d.extrudeScale = 10000; // 不设置则不使用压效果
+        layer = new CPixelLayer();
+    } else {
+        layer = new LPixelLayer();
+    }
+    layer.setDrawOptions(style);
+    layer.setDataSource(provider);
+    return layer;
 }
 
 const load = async () => {
     await resourceService.loadResourceFromConfigPath("demos/styles/demo.config.json");
-    showGridVal();
+    const layer2d = await createPrecpLayer(false);
+    map.addLayer(layer2d as any);
+    const layer3d = await createPrecpLayer(true);
+    view.gridLayers.add(layer3d);
 }
 
 load();

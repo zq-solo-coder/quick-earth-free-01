@@ -6,6 +6,7 @@ declare module "quickearth" {
 //   ../geojson
 //   ../jszip
 //   ../leaflet
+//   ../public/libs/cesium/c.d.ts
 
 //@ts-ignore
 import { BufferInfo, FramebufferInfo, ProgramInfo } from "twgl.js";
@@ -13,6 +14,8 @@ import { BufferInfo, FramebufferInfo, ProgramInfo } from "twgl.js";
 import { FeatureCollection, Geometry, Feature } from "geojson";
 //@ts-ignore
 import * as GeoJSON from 'geojson';
+//@ts-ignore
+import { Feature, FeatureCollection, Geometry } from "geojson";
 //@ts-ignore
 import { JSZipObject, OutputType } from "jszip";
 //@ts-ignore
@@ -22,9 +25,27 @@ import { BufferInfo, FramebufferInfo } from "twgl.js";
 //@ts-ignore
 import L from "leaflet";
 //@ts-ignore
+import { BufferInfo, ProgramInfo } from "twgl.js";
+//@ts-ignore
+import { EasingFunction, Event, PrimitiveCollection, Viewer } from "cesium";
+//@ts-ignore
+import { Cartesian4, Matrix4 } from "cesium";
+//@ts-ignore
+import { Event, PrimitiveCollection } from "cesium";
+//@ts-ignore
+import { Cartesian2, Cartesian4, Matrix4 } from "cesium";
+//@ts-ignore
+import { Camera, Cartesian4 } from "cesium";
+//@ts-ignore
+import { Cartesian4 } from "cesium";
+//@ts-ignore
+import { Color, ImageryProvider, Primitive } from "cesium";
+//@ts-ignore
 import { GeoJsonObject } from "geojson";
 //@ts-ignore
-import { BufferInfo, ProgramInfo } from "twgl.js";
+import { Texture } from "cesium";
+//@ts-ignore
+import { Appearance, Cartesian4, Command, GeometryInstance, Matrix4, Primitive, ShadowMode, Texture, VertexArray } from "cesium";
 
 export interface IScatterInterpolatorOptions {
         /**
@@ -125,19 +146,23 @@ export interface IMCBOptions {
             */
         completeOne?: (layer: any, dataSource: IMeshDataProvider) => void;
         /**
-            * 绘制样式
-            */
-        drawOptions: IVolumeLayerStyleOptions;
-        /**
             * 图层创建器
             */
-        layerCreator: (drawOptions: IVolumeLayerStyleOptions, dataSource: IMeshDataProvider) => any;
+        layerCreator: (dataSource: IMeshDataProvider) => any;
         visibleExtent?: {
                 minLon: number;
                 maxLon: number;
                 minLat: number;
                 maxLat: number;
         };
+        /**
+            * 是否使用wasm进行分析（速度快，但是没有实现插值，效果略差）,默认false
+            */
+        wasm?: boolean;
+        /**
+            * 使用的线程数量，一层最多使用一个线程分析，即如果只分析一个值，设置多线程也无意义，默认使用MCBDefaults.threadCount值
+            */
+        threadCount?: number;
 }
 export interface IMCBResult {
         layer: any;
@@ -262,6 +287,12 @@ export const consts: {
             * 这样在初始化的时候如果将浅色作为默认主题，则配置为color-temp#res，此时通过map的setTheme设置为dark主题，则图层会自动使用color-temp@dark进行渲染
             */
         themeIndicator: string;
+        /**
+            * 配置的函数标记字符，如果希望在配置文件中使用字符串表达的函数，那么可以使用&开头，如：
+            *
+            * &(feature)=>{return feature.properties.value;} 或者 &function()=>{}
+            */
+        functionIndicator: string;
         /**
             * 自定义的pane
             * leaflet默认值如下：
@@ -476,6 +507,10 @@ export interface IFeatureImageStyleOptions {
             */
         size?: FeatureNumberArrayField;
         /**
+            * 是否以米来表示size，仅对三维cesium有效，默认false
+            */
+        sizeInMeters?: FeatureBooleanField;
+        /**
             *
             * 图片绘制的角度，默认0，单位是弧度。如果单位是度，需要设置angleDegree属性为true
             * @type {FeatureNumberField}
@@ -581,6 +616,10 @@ export class FeatureImageStyle extends FeatureBaseClass<IFeatureImageStyleOption
             * @memberof FeatureImageStyle
             */
         size?: FeatureNumberArrayFunc;
+        /**
+            * 是否以米来表示size，仅对三维cesium有效，默认false
+            */
+        sizeInMeters?: FeatureBooleanFunc;
         /**
             *旋转角度获取函数，单位是弧度，如果配置为从字段中获取，可以使用 $字段名的方式，如果字段中单位是角度，可以使用loader进行转换，如 $angle#degree2arc
             *
@@ -1787,6 +1826,7 @@ export interface IFeatureStyleOptions {
     * @class FeatureStyle
     */
 export class FeatureStyle extends FeatureBaseClass<IFeatureStyleOptions> {
+        styleName: string;
         /**
             * 点样式
             *
@@ -2163,7 +2203,7 @@ export class BitmapColorScaleGL extends GridGLBaseStyle<IBitmapColorScaleFieldGL
             */
         static create(min: number, max: number, width: number, gradient: boolean, colors: GridStaticColorFieldGL[], positions?: number[], height?: number): BitmapColorScaleGL;
         /**
-            * 从颜色的分级规则创建一个bitmap色例
+            * 从颜色的分级规则创建一个bitmap色例，不改变原有最大最小值以及区间位置，如果希望重新设置最大最小值可以使用copyFromStopRules
             *
             * @static
             * @param {StopRules} sr 颜色的分级规则
@@ -2174,6 +2214,20 @@ export class BitmapColorScaleGL extends GridGLBaseStyle<IBitmapColorScaleFieldGL
             * @memberof BitmapColorScaleGL
             */
         static createFromStopRules(sr: StopRules | IStopRulesOptions, width: number, gradient: boolean, startIdx: number, endIdx: number, height?: number): BitmapColorScaleGL;
+        /**
+            * 根据调色板配置创建一个bitmap色例，支持重新设定最大最小值，适用于色标移植
+            * @param sr
+            * @param min
+            * @param max
+            * @param width
+            * @param gradient
+            * @param startIdx
+            * @param endIdx
+            * @param keepSourcePositions
+            * @param positions
+            * @param height
+            * @returns
+            */
         static copyFromStopRules(sr: StopRules | IStopRulesOptions, min: number, max: number, width: number, gradient: boolean, startIdx: number, endIdx: number, keepSourcePositions?: boolean, positions?: number[], height?: number): BitmapColorScaleGL;
 }
 /**
@@ -2622,7 +2676,7 @@ export interface IWindLayerStyleOptions {
             */
         count?: number;
         /**
-            * 当使用线条渲染的时候，每帧之间的运动范围超过了这个值视为无效。默认是0.1，单位是度
+            * 当使用线条渲染的时候，每帧之间的运动范围超过了这个值视为无效。默认是10，单位是像素（二维）
             * 该配置对点渲染无效
             */
         lineMaxDistance?: number;
@@ -2754,7 +2808,7 @@ export class WindLayerStyle extends GridGLBaseStyle<IWindLayerStyleOptions> {
          */
         count: number;
         /**
-            * 当使用线条渲染的时候，每帧之间的运动范围超过了这个值视为无效。默认是0.1，单位是度
+            * 当使用线条渲染的时候，每帧之间的运动范围超过了这个值视为无效。默认是10，单位是像素
             * 该配置对点渲染无效
             */
         lineMaxDistance: number;
@@ -2817,6 +2871,10 @@ export interface IVolumeLayerStyleOptions extends IGrid3DLayerStyleOptions {
         color: GridColorFieldGL;
         visibleExtent?: IDataExtent;
         samplingRate?: number;
+        /**
+            * 是否不透明，默认false
+            */
+        opaque?: boolean;
 }
 export class VolumeLayerStyle extends GridGLBaseStyle<IVolumeLayerStyleOptions> {
         static DefaultOptions: IVolumeLayerStyleOptions;
@@ -2825,7 +2883,22 @@ export class VolumeLayerStyle extends GridGLBaseStyle<IVolumeLayerStyleOptions> 
         zScale: number;
         visibleExtent: IDataExtent;
         samplingRate: number;
+        opaque: boolean;
         protected _update(options: IVolumeLayerStyleOptions, reinit: boolean): void;
+}
+export enum Geometry3DSectionMode {
+        /**
+            * 不使用剖面
+            */
+        none = 0,
+        /**
+            * 使用立方体剖面
+            */
+        rect = 1,
+        /**
+            * 使用倾斜剖面
+            */
+        tilt = 2
 }
 export interface IGeometry3DLayerStyleOptions {
         /**
@@ -2884,6 +2957,28 @@ export interface IGeometry3DLayerStyleOptions {
             * z轴拉伸系数，默认为1
             */
         zScale?: number;
+        /**
+            * 是否开启深度检测，默认true
+            */
+        depthTest?: boolean;
+        /**
+            * 剖面信息，当该项被设置时，启用剖面效果
+            */
+        section?: {
+                minLat?: number;
+                maxLat?: number;
+                minLon?: number;
+                maxLon?: number;
+                maxHeight?: number;
+                minHeight?: number;
+        };
+        /**
+         * 是否使用斜剖，默认是根据提供的最大最小经纬度和高度形成一个立方体，只显示立方体内的部分
+         *
+         * 如果使用斜剖，则根据最大最小经纬度的连线进行剖面，同时限制只显示最大最小高度之间的部分
+         *
+         */
+        sectionMode?: Geometry3DSectionMode;
 }
 export class Geometry3DLayerStyle extends GridGLBaseStyle<IGeometry3DLayerStyleOptions> {
         static DefaultOptions: IGeometry3DLayerStyleOptions;
@@ -2950,8 +3045,209 @@ export class Geometry3DLayerStyle extends GridGLBaseStyle<IGeometry3DLayerStyleO
             * @memberof Geometry3DLayerStyle
             */
         zScale: number;
+        /**
+            * 是否开启深度检测，默认true
+            */
+        depthTest: boolean;
+        /**
+            * 剖面信息，当该项被设置时，启用剖面效果
+            */
+        section: {
+                minLat?: number;
+                maxLat?: number;
+                minLon?: number;
+                maxLon?: number;
+                maxHeight?: number;
+                minHeight?: number;
+        };
+        /**
+         * rect是根据提供的最大最小经纬度和高度形成一个立方体，只显示立方体内的部分
+         *
+         * tilt则根据最小最大经纬度的连线进行剖面(min->max)，同时限制只显示最大最小高度之间的部分
+         *
+         * 默认为none
+         */
+        sectionMode: Geometry3DSectionMode;
         constructor(options: IGeometry3DLayerStyleOptions);
         protected _update(options: IGeometry3DLayerStyleOptions, reinit: boolean): void;
+}
+export interface IWindArrowLayerStyleOptions extends IGeometry3DLayerStyleOptions {
+        /**
+            * 基础速度，所有的尺寸变化基于这个基础速度的比例，即head和body配置的大小只baseSpeed时对应的大小，速度大于baseSpeed的箭头会等比例增加，反之减小
+            *
+            * 默认为5m/s
+            */
+        baseSpeed?: number;
+        /**
+            * 箭头的半径，单位是米
+            */
+        headRadius?: number;
+        /**
+            * 箭头长度，单位米
+            */
+        headLength?: number;
+        /**
+            * 箭头分段数
+            */
+        headSegments?: number;
+        /**
+            * 风杆的顶部半径，单位是米
+            */
+        bodyTopRadius?: number;
+        /**
+            * 风杆的底部半径，单位是米
+            */
+        bodyBottomRadius?: number;
+        /**
+            * 风杆长度，单位是米
+            */
+        bodyLength?: number;
+        /**
+            * 风杆的分段数
+            */
+        bodySegments?: number;
+        /**
+            * 是否需要更新箭头形状，为了提升性能，箭头形状第一次创建后会被缓存，如果修改了样式后需要重新创建，则需要设置为true
+            *
+            * 若修改完成后下次再次设置其他样式并更新时，需要将该值再次设置为false，以免降低性能
+            */
+        shapeNeedsUpdate?: boolean;
+        /**
+            * 箭头的数量，如果是矢量数据源实际展示数量=min(maxCount,矢量点数量)，如果是格点数据则=maxCount
+            *
+            * 默认500
+            */
+        maxCount?: number;
+        /**
+            * 是否翻转箭头，默认是。
+            * true的时候： 风吹来的方向——>风吹走的方向
+            */
+        flipArrow?: boolean;
+        /**
+            * 当数据源是矢量的时候，需要设置速度的数据值字段，支持loader。格点数据源无需设置。
+            */
+        speed?: FeatureNumberField;
+        /**
+            * 当数据源是矢量的时候，需要设置方向的数据值字段，支持loader，使用角度表示。格点数据源无需设置。
+            */
+        angle?: FeatureNumberField;
+        /**
+            * 当数据源是矢量的时候，可以指定矢量显示的高度，如果不指定，则当数据坐标中有高度的时候使用坐标的高度，否则为0
+            *
+            * 当数据源是格点的时候，也支持设置该值，此时函数收到的feature为null，该值的优先级大于图层构造时generator返回的高度值，如果不设置，则为generator返回的高度值，如果没有返回，则为headLength+bodyLength+100
+            *
+            * @type {FeatureNumberField}
+            * @memberof IWindArrowLayerStyleOptions
+            */
+        height?: FeatureNumberField;
+        /**
+            * 当数据源是格点风场时，是否使用风向和风速来进行计算。
+            *
+            * 如果原始格点数据就是风向和风速的，建议在构建风场provider的时候设置lazyCalc为true，然后该字段设置为true，这样可以避免cpu进行风向风速到uv的计算，提升性能。
+            *
+            * 默认为false，因为大部分模式出来的格点风场都是使用uv来进行表示
+            */
+        gridPreferSD?: boolean;
+        /**
+            * 模型的缩放系数，默认为1，可实时修改大小，无需重新生成模型
+            */
+        shapeScale?: number;
+        /**
+            * 垂直速度的放大系数，默认为1
+            * 当图层带了垂直速度，且需要增加垂直方向显著性时，可以设置垂直速度的放大系数，建议设置为5左右
+            */
+        verticalDataScale?: number;
+}
+export class WindArrowLayerStyle extends Geometry3DLayerStyle {
+        static DefaultOptions: IWindArrowLayerStyleOptions;
+        constructor(options: IWindArrowLayerStyleOptions);
+        /**
+            * 基础速度，所有的尺寸变化基于这个基础速度的比例，即head和body配置的大小只baseSpeed时对应的大小，速度大于baseSpeed的箭头会等比例增加，反之减小
+            *
+            * 默认为5m/s
+            */
+        baseSpeed: number;
+        /**
+            * 箭头的半径，单位是米
+            */
+        headRadius: number;
+        /**
+            * 箭头长度，单位米
+            */
+        headLength: number;
+        /**
+            * 箭头分段数
+            */
+        headSegments: number;
+        /**
+            * 风杆的顶部半径，单位是米
+            */
+        bodyTopRadius: number;
+        /**
+            * 风杆的底部半径，单位是米
+            */
+        bodyBottomRadius: number;
+        /**
+            * 风杆长度，单位是米
+            */
+        bodyLength: number;
+        /**
+            * 风杆的分段数
+            */
+        bodySegments: number;
+        /**
+            * 是否需要更新箭头形状，为了提升性能，箭头形状第一次创建后会被缓存，如果修改了样式后需要重新创建，则需要设置为true
+            *
+            * 若修改完成后下次再次设置其他样式并更新时，需要将该值再次设置为false，以免降低性能
+            */
+        shapeNeedsUpdate: boolean;
+        /**
+            * 箭头的数量，如果是矢量数据源实际展示数量=min(maxCount,矢量点数量)，如果是格点数据则=maxCount
+            *
+            * 默认1000
+            */
+        maxCount: number;
+        /**
+         * 当数据源是矢量的时候，需要设置速度的数据值字段，支持loader。格点数据源无需设置。矢量数据不支持垂直速度渲染。
+         */
+        speed: FeatureNumberFunc;
+        /**
+            * 当数据源是矢量的时候，需要设置方向的数据值字段，支持loader，数据值需要为角度[0-360]。格点数据源无需设置。矢量数据不支持垂直速度渲染
+            */
+        angle: FeatureNumberFunc;
+        /**
+            * 当数据源是矢量的时候，可以指定矢量显示的高度，如果不指定，则当数据坐标中有高度的时候使用坐标的高度，否则为10
+            *
+            * 当数据源是格点的时候，也支持设置该值，此时函数收到的feature为null，该值的优先级大于图层构造时generator返回的高度值，如果不设置，则为generator返回的高度值，如果没有返回，则为headLength+bodyLength+100
+            *
+            * @type {FeatureNumberFunc}
+            * @memberof WindArrowLayerStyle
+            */
+        height: FeatureNumberFunc;
+        /**
+            * 当数据源是格点风场时，是否使用风向和风速来进行计算。
+            *
+            * 如果原始格点数据就是风向和风速的，建议在构建风场provider的时候设置lazyCalc为true，然后该字段设置为true，这样可以避免cpu进行风向风速到uv的计算，提升性能。
+            *
+            * 默认为false，因为大部分模式出来的格点风场都是使用uv来进行表示
+            */
+        gridPreferSD: boolean;
+        /**
+            * 模型的缩放系数，默认为1，可实时修改大小，无需重新生成模型
+         */
+        shapeScale?: number;
+        /**
+            * 格点数据垂直速度的放大系数，默认为1
+            * 当图层带了垂直速度，且需要增加垂直方向显著性时，可以设置垂直速度的放大系数，建议设置为5左右
+            * 矢量数据当前不支持垂直速度
+         */
+        verticalDataScale?: number;
+        /**
+            * 是否翻转箭头，默认是。
+            * true的时候： 风吹来的方向——>风吹走的方向
+         */
+        flipArrow?: boolean;
+        protected _update(options: IWindArrowLayerStyleOptions, reinit: boolean): void;
 }
 
 /**
@@ -3066,6 +3362,7 @@ export function GridImageField2GridImageFunc(sourceField: GridImageField): GridI
     * 格点基础样式
     */
 export abstract class GridBaseStyle<T> extends StyleBaseClass<T> {
+        styleName: string;
         protected _createCacheId(val: any): string;
 }
 /**
@@ -3687,6 +3984,13 @@ export class GridLabelStyle extends GridBaseStyle<IGridLabelStyleOptions> {
 }
 
 /**
+    * QE的基础图层定义
+    */
+export interface IQELayer {
+        setVisible(visible: boolean): this;
+        isVisible(): boolean;
+}
+/**
     * 支持动画的图层接口定义
     */
 export interface IAnimationableLayer {
@@ -3786,7 +4090,7 @@ export interface ILayerConfig {
     * @export
     * @interface IConfigCreatableLayer
     */
-export interface IConfigCreatableLayer {
+export interface IConfigCreatableLayer extends IQELayer {
         setDrawOptions(drawOptions: any): any;
         setDataSource(dataSource: any): any;
 }
@@ -3956,6 +4260,11 @@ export interface IMapTool {
             * @memberof IMapTool
             */
         setMap(map: any): any;
+        /**
+            * 手动往工具中增加一个点
+            * @param pt 点坐标
+            */
+        addPoint(pt: number[]): any;
 }
 
 /**
@@ -4356,6 +4665,14 @@ export interface IStopRuleItem {
             * @memberof IStopRuleItem
             */
         value: StopRuleValueType;
+        /**
+            * 一个可选的描述
+            */
+        desc?: string;
+        /**
+            * 用户自定义字段
+            */
+        options?: any;
 }
 /**
     * 过滤的模式
@@ -4600,8 +4917,11 @@ export const array2Spectra: (arr: number[]) => Spectra;
     * @class StyleBaseClass
     */
 export abstract class StyleBaseClass<T> {
+        sourceOptions: any;
         protected abstract _update(options: T, reinit: boolean): any;
         protected _cache: {};
+        styleName: string;
+        constructor(sourceOptions: any);
         /**
             *
             * 表名当前的类是否是样式相关类。该类永远返回true
@@ -4660,242 +4980,262 @@ export enum GridDataType {
 export type ImageLike = HTMLImageElement | HTMLCanvasElement | string | HTMLVideoElement;
 
 /**
-  * 使用默认legend，需要将colors目录放置于consts.resourcePath/styles/colors目录下，或者在consts中设置defaultLegendPath
-  */
+    * 使用默认legend，需要将colors目录放置于consts.resourcePath/styles/colors目录下，或者在consts中设置defaultLegendPath
+    */
 export const predefinedLegendNames: {
-    "3gauss": string;
-    "3saw": string;
-    BkBlAqGrYeOrReViWh200: string;
-    BlAqGrYeOrRe: string;
-    BlAqGrYeOrReVi200: string;
-    BlGrYeOrReVi200: string;
-    BlRe: string;
-    BlWhRe: string;
-    BlueDarkOrange18: string;
-    BlueDarkRed18: string;
-    BlueGreen14: string;
-    BlueRed: string;
-    BlueRedGray: string;
-    BlueWhiteOrangeRed: string;
-    BlueYellowRed: string;
-    BrownBlue12: string;
-    Cat12: string;
-    GHRSST_anomaly: string;
-    GMT_cool: string;
-    GMT_copper: string;
-    GMT_drywet: string;
-    GMT_gebco: string;
-    GMT_globe: string;
-    GMT_gray: string;
-    GMT_haxby: string;
-    GMT_hot: string;
-    GMT_jet: string;
-    GMT_nighttime: string;
-    GMT_no_green: string;
-    GMT_ocean: string;
-    GMT_paired: string;
-    GMT_panoply: string;
-    GMT_polar: string;
-    GMT_red2green: string;
-    GMT_relief: string;
-    GMT_relief_oceanonly: string;
-    GMT_seis: string;
-    GMT_split: string;
-    GMT_topo: string;
-    GMT_wysiwyg: string;
-    GMT_wysiwygcont: string;
-    GrayWhiteGray: string;
-    GreenMagenta16: string;
-    GreenYellow: string;
-    MPL_Accent: string;
-    MPL_Blues: string;
-    MPL_BrBG: string;
-    MPL_BuGn: string;
-    MPL_BuPu: string;
-    MPL_Dark2: string;
-    MPL_GnBu: string;
-    MPL_Greens: string;
-    MPL_Greys: string;
-    MPL_OrRd: string;
-    MPL_Oranges: string;
-    MPL_PRGn: string;
-    MPL_Paired: string;
-    MPL_Pastel1: string;
-    MPL_Pastel2: string;
-    MPL_PiYG: string;
-    MPL_PuBu: string;
-    MPL_PuBuGn: string;
-    MPL_PuOr: string;
-    MPL_PuRd: string;
-    MPL_Purples: string;
-    MPL_RdBu: string;
-    MPL_RdGy: string;
-    MPL_RdPu: string;
-    MPL_RdYlBu: string;
-    MPL_RdYlGn: string;
-    MPL_Reds: string;
-    MPL_Set1: string;
-    MPL_Set2: string;
-    MPL_Set3: string;
-    MPL_Spectral: string;
-    MPL_StepSeq: string;
-    MPL_YlGn: string;
-    MPL_YlGnBu: string;
-    MPL_YlOrBr: string;
-    MPL_YlOrRd: string;
-    MPL_afmhot: string;
-    MPL_autumn: string;
-    MPL_bone: string;
-    MPL_brg: string;
-    MPL_bwr: string;
-    MPL_cool: string;
-    MPL_coolwarm: string;
-    MPL_copper: string;
-    MPL_cubehelix: string;
-    MPL_flag: string;
-    MPL_gist_earth: string;
-    MPL_gist_gray: string;
-    MPL_gist_heat: string;
-    MPL_gist_ncar: string;
-    MPL_gist_rainbow: string;
-    MPL_gist_stern: string;
-    MPL_gist_yarg: string;
-    MPL_gnuplot: string;
-    MPL_gnuplot2: string;
-    MPL_hot: string;
-    MPL_hsv: string;
-    MPL_jet: string;
-    MPL_ocean: string;
-    MPL_pink: string;
-    MPL_prism: string;
-    MPL_rainbow: string;
-    MPL_s3pcpn: string;
-    MPL_s3pcpn_l: string;
-    MPL_seismic: string;
-    MPL_spring: string;
-    MPL_sstanom: string;
-    MPL_summer: string;
-    MPL_terrain: string;
-    MPL_winter: string;
-    NCV_banded: string;
-    NCV_blu_red: string;
-    NCV_blue_red: string;
-    NCV_bright: string;
-    NCV_gebco: string;
-    NCV_jaisnd: string;
-    NCV_jet: string;
-    NCV_manga: string;
-    NCV_rainbow2: string;
-    NCV_roullet: string;
-    OceanLakeLandSnow: string;
-    SVG_Gallet13: string;
-    SVG_Lindaa06: string;
-    SVG_Lindaa07: string;
-    SVG_bhw3_22: string;
-    SVG_es_landscape_79: string;
-    SVG_feb_sunrise: string;
-    SVG_foggy_sunrise: string;
-    SVG_fs2006: string;
-    StepSeq25: string;
-    ViBlGrWhYeOrRe: string;
-    WhBlGrYeRe: string;
-    WhBlReWh: string;
-    WhViBlGrYeOrRe: string;
-    WhViBlGrYeOrReWh: string;
-    WhiteBlue: string;
-    WhiteBlueGreenYellowRed: string;
-    WhiteGreen: string;
-    WhiteYellowOrangeRed: string;
-    amwg: string;
-    amwg256: string;
-    amwg_blueyellowred: string;
-    cb_9step: string;
-    cb_rainbow: string;
-    cb_rainbow_inv: string;
-    cmp_b2r: string;
-    cmp_flux: string;
-    cmp_haxby: string;
-    cosam: string;
-    cosam12: string;
-    cyclic: string;
-    default: string;
-    detail: string;
-    example: string;
-    extrema: string;
-    grads_default: string;
-    grads_rainbow: string;
-    gscyclic: string;
-    gsdtol: string;
-    gsltod: string;
-    gui_default: string;
-    helix: string;
-    helix1: string;
-    hlu_default: string;
-    hotcold_18lev: string;
-    hotcolr_19lev: string;
-    hotres: string;
-    matlab_hot: string;
-    matlab_hsv: string;
-    matlab_jet: string;
-    matlab_lines: string;
-    mch_default: string;
-    ncl_default: string;
-    ncview_default: string;
-    nice_gfdl: string;
-    nrl_sirkes: string;
-    nrl_sirkes_nowhite: string;
-    perc2_9lev: string;
-    percent_11lev: string;
-    posneg_1: string;
-    posneg_2: string;
-    prcp_1: string;
-    prcp_2: string;
-    prcp_3: string;
-    precip2_15lev: string;
-    precip2_17lev: string;
-    precip3_16lev: string;
-    precip4_11lev: string;
-    precip4_diff_19lev: string;
-    precip_11lev: string;
-    precip_diff_12lev: string;
-    precip_diff_1lev: string;
-    psgcap: string;
-    radar: string;
-    radar_1: string;
-    "rainbow+gray": string;
-    "rainbow+white+gray": string;
-    "rainbow+white": string;
-    rainbow: string;
-    rh_19lev: string;
-    seaice_1: string;
-    seaice_2: string;
-    so4_21: string;
-    so4_23: string;
-    spread_15lev: string;
-    sunshine_9lev: string;
-    sunshine_diff_12lev: string;
-    t2m_29lev: string;
-    tbrAvg1: string;
-    tbrStd1: string;
-    tbrVar1: string;
-    "tbr_240-300": string;
-    "tbr_stdev_0-30": string;
-    "tbr_var_0-500": string;
-    temp1: string;
-    temp_19lev: string;
-    temp_diff_18lev: string;
-    temp_diff_1lev: string;
-    testcmap: string;
-    thelix: string;
-    topo_15lev: string;
-    uniform: string;
-    wgne15: string;
-    "wh-bl-gr-ye-re": string;
-    wind_17lev: string;
-    wxpEnIR: string;
+        "3gauss": string;
+        "3saw": string;
+        BkBlAqGrYeOrReViWh200: string;
+        BlAqGrYeOrRe: string;
+        BlAqGrYeOrReVi200: string;
+        BlGrYeOrReVi200: string;
+        BlRe: string;
+        BlWhRe: string;
+        BlueDarkOrange18: string;
+        BlueDarkRed18: string;
+        BlueGreen14: string;
+        BlueRed: string;
+        BlueRedGray: string;
+        BlueWhiteOrangeRed: string;
+        BlueYellowRed: string;
+        BrownBlue12: string;
+        Cat12: string;
+        GHRSST_anomaly: string;
+        GMT_cool: string;
+        GMT_copper: string;
+        GMT_drywet: string;
+        GMT_gebco: string;
+        GMT_globe: string;
+        GMT_gray: string;
+        GMT_haxby: string;
+        GMT_hot: string;
+        GMT_jet: string;
+        GMT_nighttime: string;
+        GMT_no_green: string;
+        GMT_ocean: string;
+        GMT_paired: string;
+        GMT_panoply: string;
+        GMT_polar: string;
+        GMT_red2green: string;
+        GMT_relief: string;
+        GMT_relief_oceanonly: string;
+        GMT_seis: string;
+        GMT_split: string;
+        GMT_topo: string;
+        GMT_wysiwyg: string;
+        GMT_wysiwygcont: string;
+        GrayWhiteGray: string;
+        GreenMagenta16: string;
+        GreenYellow: string;
+        MPL_Accent: string;
+        MPL_Blues: string;
+        MPL_BrBG: string;
+        MPL_BuGn: string;
+        MPL_BuPu: string;
+        MPL_Dark2: string;
+        MPL_GnBu: string;
+        MPL_Greens: string;
+        MPL_Greys: string;
+        MPL_OrRd: string;
+        MPL_Oranges: string;
+        MPL_PRGn: string;
+        MPL_Paired: string;
+        MPL_Pastel1: string;
+        MPL_Pastel2: string;
+        MPL_PiYG: string;
+        MPL_PuBu: string;
+        MPL_PuBuGn: string;
+        MPL_PuOr: string;
+        MPL_PuRd: string;
+        MPL_Purples: string;
+        MPL_RdBu: string;
+        MPL_RdGy: string;
+        MPL_RdPu: string;
+        MPL_RdYlBu: string;
+        MPL_RdYlGn: string;
+        MPL_Reds: string;
+        MPL_Set1: string;
+        MPL_Set2: string;
+        MPL_Set3: string;
+        MPL_Spectral: string;
+        MPL_StepSeq: string;
+        MPL_YlGn: string;
+        MPL_YlGnBu: string;
+        MPL_YlOrBr: string;
+        MPL_YlOrRd: string;
+        MPL_afmhot: string;
+        MPL_autumn: string;
+        MPL_bone: string;
+        MPL_brg: string;
+        MPL_bwr: string;
+        MPL_cool: string;
+        MPL_coolwarm: string;
+        MPL_copper: string;
+        MPL_cubehelix: string;
+        MPL_flag: string;
+        MPL_gist_earth: string;
+        MPL_gist_gray: string;
+        MPL_gist_heat: string;
+        MPL_gist_ncar: string;
+        MPL_gist_rainbow: string;
+        MPL_gist_stern: string;
+        MPL_gist_yarg: string;
+        MPL_gnuplot: string;
+        MPL_gnuplot2: string;
+        MPL_hot: string;
+        MPL_hsv: string;
+        MPL_jet: string;
+        MPL_ocean: string;
+        MPL_pink: string;
+        MPL_prism: string;
+        MPL_rainbow: string;
+        MPL_s3pcpn: string;
+        MPL_s3pcpn_l: string;
+        MPL_seismic: string;
+        MPL_spring: string;
+        MPL_sstanom: string;
+        MPL_summer: string;
+        MPL_terrain: string;
+        MPL_winter: string;
+        NCV_banded: string;
+        NCV_blu_red: string;
+        NCV_blue_red: string;
+        NCV_bright: string;
+        NCV_gebco: string;
+        NCV_jaisnd: string;
+        NCV_jet: string;
+        NCV_manga: string;
+        NCV_rainbow2: string;
+        NCV_roullet: string;
+        OceanLakeLandSnow: string;
+        SVG_Gallet13: string;
+        SVG_Lindaa06: string;
+        SVG_Lindaa07: string;
+        SVG_bhw3_22: string;
+        SVG_es_landscape_79: string;
+        SVG_feb_sunrise: string;
+        SVG_foggy_sunrise: string;
+        SVG_fs2006: string;
+        StepSeq25: string;
+        ViBlGrWhYeOrRe: string;
+        WhBlGrYeRe: string;
+        WhBlReWh: string;
+        WhViBlGrYeOrRe: string;
+        WhViBlGrYeOrReWh: string;
+        WhiteBlue: string;
+        WhiteBlueGreenYellowRed: string;
+        WhiteGreen: string;
+        WhiteYellowOrangeRed: string;
+        amwg: string;
+        amwg256: string;
+        amwg_blueyellowred: string;
+        cb_9step: string;
+        cb_rainbow: string;
+        cb_rainbow_inv: string;
+        cmp_b2r: string;
+        cmp_flux: string;
+        cmp_haxby: string;
+        cosam: string;
+        cosam12: string;
+        cyclic: string;
+        default: string;
+        detail: string;
+        example: string;
+        extrema: string;
+        grads_default: string;
+        grads_rainbow: string;
+        gscyclic: string;
+        gsdtol: string;
+        gsltod: string;
+        gui_default: string;
+        helix: string;
+        helix1: string;
+        hlu_default: string;
+        hotcold_18lev: string;
+        hotcolr_19lev: string;
+        hotres: string;
+        matlab_hot: string;
+        matlab_hsv: string;
+        matlab_jet: string;
+        matlab_lines: string;
+        mch_default: string;
+        ncl_default: string;
+        ncview_default: string;
+        nice_gfdl: string;
+        nrl_sirkes: string;
+        nrl_sirkes_nowhite: string;
+        perc2_9lev: string;
+        percent_11lev: string;
+        posneg_1: string;
+        posneg_2: string;
+        prcp_1: string;
+        prcp_2: string;
+        prcp_3: string;
+        precip2_15lev: string;
+        precip2_17lev: string;
+        precip3_16lev: string;
+        precip4_11lev: string;
+        precip4_diff_19lev: string;
+        precip_11lev: string;
+        precip_diff_12lev: string;
+        precip_diff_1lev: string;
+        psgcap: string;
+        radar: string;
+        radar_1: string;
+        "rainbow+gray": string;
+        "rainbow+white+gray": string;
+        "rainbow+white": string;
+        rainbow: string;
+        rh_19lev: string;
+        seaice_1: string;
+        seaice_2: string;
+        so4_21: string;
+        so4_23: string;
+        spread_15lev: string;
+        sunshine_9lev: string;
+        sunshine_diff_12lev: string;
+        t2m_29lev: string;
+        tbrAvg1: string;
+        tbrStd1: string;
+        tbrVar1: string;
+        "tbr_240-300": string;
+        "tbr_stdev_0-30": string;
+        "tbr_var_0-500": string;
+        temp1: string;
+        temp_19lev: string;
+        temp_diff_18lev: string;
+        temp_diff_1lev: string;
+        testcmap: string;
+        thelix: string;
+        topo_15lev: string;
+        uniform: string;
+        wgne15: string;
+        "wh-bl-gr-ye-re": string;
+        wind_17lev: string;
+        wxpEnIR: string;
 };
+/**
+    * 根据内置的颜色获取分级规则，当前仅支持通过最大最小值来进行线性插值
+    * @param legendName 颜色名称
+    * @param min
+    * @param max
+    * @param skip 跳过的颜色个数，默认是0,1的时候表示隔一个取一个颜色。主要为了避免颜色过多
+    * @param field 用于矢量分级时候图需要提供字段名称
+    */
+export function getPredefinedStopRules(legendName: string, min: number, max: number, skip?: number, field?: string, action?: StopRuleActionMode): Promise<{
+        stopRules: StopRules;
+        css: string;
+}>;
+/**
+    * 根据内置的颜色获取分级色标
+    * @param legendName
+    * @param min
+    * @param max
+    * @param gradient
+    * @returns
+    */
 export function getPredefinedBitmapScale(legendName: string, min: number, max: number, gradient: boolean): Promise<BitmapColorScaleGL & {
-    css: string;
+        css: string;
 }>;
 
 /**
@@ -4933,9 +5273,6 @@ export interface IArray2DGridDataProviderOptions extends IGridDataProviderBaseOp
     * 一个基于数组的单二维格点场的访问器
     */
 export class Array2DGridDataProvider extends GridDataProviderBase {
-        meta: {
-                [key: string]: any;
-        };
         protected options: IArray2DGridDataProviderOptions;
         /**
             *
@@ -5103,7 +5440,6 @@ export interface IQEGridDataProviderOptions extends IGridDataProviderBaseOptions
     * @implements {IGridDataProvider}
     */
 export class QEGridDataProvider extends GridDataProviderBase {
-        meta: IQE3DGridDataMeta;
         protected options: IQEGridDataProviderOptions;
         /**
             * 构建 QEGridDataProvider
@@ -5121,6 +5457,15 @@ export class QEGridDataProvider extends GridDataProviderBase {
 export abstract class FeatureDataProviderBase extends Evented implements IFeaturesProvider {
         protected eventNames: {
                 dataUpdated: string;
+        };
+        /**
+            * 数据元信息
+            *
+            * @type {{ [key: string]: any; }}
+            * @memberof FeatureDataProviderBase
+            */
+        meta: {
+                [key: string]: any;
         };
         /**
             * 获取FeatureCollection集合
@@ -5192,6 +5537,12 @@ export interface IFeaturesProvider {
             * @memberof IFeaturesProvider
             */
         offFeaturesUpdate(cb: () => void): IFeaturesProvider;
+        /**
+            * 额外的元信息
+            */
+        meta?: {
+                [key: string]: any;
+        };
 }
 
 /**
@@ -5243,9 +5594,6 @@ export interface IGrayImageGridDataProviderOptions extends IGridDataProviderBase
     * @implements {IGridDataProvider}
     */
 export class GrayImageGridDataProvider extends GridDataProviderBase {
-        meta: {
-                [key: string]: any;
-        };
         protected options: IGrayImageGridDataProviderOptions;
         /**
             * 构建 QEGridDataProvider
@@ -5281,7 +5629,7 @@ export abstract class GridDataProviderBase extends Evented implements IGridDataP
         /**
             * 数据元信息（头信息）
             */
-        abstract meta: {
+        meta: {
                 [key: string]: any;
         };
         protected grids: GridData[][];
@@ -5351,6 +5699,26 @@ export interface IGridDataProvider extends ITZDataProvider {
             * @param level 层次维度索引
             */
         getGrid(dim?: number, level?: number): GridData;
+        /**
+            * 获取数据中心点经度
+            */
+        centerLon(): number;
+        /**
+            * 获取数据中心点纬度
+            */
+        centerLat(): number;
+        /**
+            * 获取数据中间的高度
+            */
+        centerZ(): number;
+        /**
+            * 获取数据的中心点位置
+            */
+        center(): {
+                lon: number;
+                lat: number;
+                z: number;
+        };
         /**
             *
             * 向当前数据源增加一个格点场
@@ -5534,15 +5902,6 @@ export interface IMemoryGridDataProviderOptions extends IGridDataProviderBaseOpt
     * @implements {IGridDataProvider}
     */
 export class MemoryGridDataProvider extends GridDataProviderBase {
-        /**
-            * 元信息
-            *
-            * @type {{ [key: string]: any; }}
-            * @memberof MemoryGridDataProvider
-            */
-        meta: {
-                [key: string]: any;
-        };
         protected options: IMemoryGridDataProviderOptions;
         /**
             * 构建 MemoryGridDataProvider
@@ -5587,9 +5946,6 @@ export class MemoryWindDataProvider extends GridDataProviderBase implements IWin
         static DefaultOptions: IMemoryWindDataProviderOptions;
         options: IMemoryWindDataProviderOptions;
         gridOptions: IGridDataOptions;
-        meta: {
-                [key: string]: any;
-        };
         protected u: GridData[][];
         protected v: GridData[][];
         protected speed: GridData[][];
@@ -5718,6 +6074,12 @@ export interface ITZDataProvider extends ITDataProvider {
             * @memberof ITZDataProvider
             */
         currentZIdx: number;
+        /**
+            * 额外的元信息
+            */
+        meta: {
+                [key: string]: any;
+        };
 }
 
 /**
@@ -5839,13 +6201,11 @@ export interface IMicapsDiamond131GridDataOptions extends IGridDataProviderBaseO
 }
 export class MicapsDiamond131GridDataProvider extends GridDataProviderBase {
     static DefaultOptions: IMicapsDiamond131GridDataOptions;
-    meta: IMicapsDiamond131GridDataMeta;
     protected options: IMicapsDiamond131GridDataOptions;
     constructor(buffer: ArrayBuffer, options?: IMicapsDiamond131GridDataOptions);
 }
 
 export class BinaryGridDataProvider extends GridDataProviderBase {
-    meta: any;
     constructor(buffer: ArrayBuffer, options?: IGridDataProviderBaseOptions);
 }
 
@@ -5864,7 +6224,6 @@ interface ITifGridDataProviderOptions extends IGridDataProviderBaseOptions {
         useAccurateUndef?: boolean;
 }
 export class TifGridDataProvider extends GridDataProviderBase {
-        meta: any;
         constructor(buffers: BufferArray[], options: ITifGridDataProviderOptions);
         static fromBuffer: (buffer: ArrayBuffer, options?: ITifGridDataProviderOptions) => Promise<TifGridDataProvider>;
         static fromUrl(url: string, options?: ITifGridDataProviderOptions): Promise<TifGridDataProvider>;
@@ -5893,7 +6252,6 @@ export class MicapsDiamond14FeatureProvider extends FeatureDataProviderBase {
             [name: string]: any;
         }>;
     };
-    meta: IMicapsDiamond14Meta;
     protected _updateFeatures(data: any): void;
     getFeatures(): FeatureCollection<Geometry, {
         [name: string]: any;
@@ -5904,10 +6262,82 @@ export class MicapsDiamond14FeatureProvider extends FeatureDataProviderBase {
     static qeName: string;
 }
 
+export interface IRandomFeatureFieldOptions {
+        name: string;
+        /**
+            * 数据产生模式，默认为random
+            * list模式为使用随机整数作为索引，从valueList中取值，支持数值和文本类型
+            * random模式为生成随机值，随机值只支持数值类型
+            */
+        valueMode?: "list" | "random";
+        /**
+            * 当使用list模式的时候，需要提供一个候选列表
+            */
+        valueList?: number[] | string[];
+        /**
+            * 随机的最小值，默认为0
+            */
+        randomMin?: number;
+        /**
+            * 随机的最大值，默认为100
+            */
+        randomMax?: number;
+        /**
+            * 数据处理器，如果配置，则使用系统生成的数据作为参数调用该函数，返回结果作为最终结果
+            */
+        postProcessor?: (value: number | string, idx: number) => number | string;
+}
+/**
+    * 随机矢量数据源构建参数
+    */
+export interface IRandomFeatureProviderOptions {
+        /**
+            * 数据范围，如果高度值不给定默认为0
+            */
+        extent: IDataExtent;
+        /**
+            * 生成点数量，默认1000
+            */
+        count?: number;
+        /**
+            * 属性列表，如果不提供，则默认只生成一个自增的fid属性
+            * 提供的属性列表中不能包含fid字段
+            */
+        fields?: IRandomFeatureFieldOptions[];
+}
+export class RandomFeatureProvider extends FeatureDataProviderBase {
+        static DefaultOptions: IRandomFeatureProviderOptions;
+        constructor(options: IRandomFeatureProviderOptions);
+        protected options: IRandomFeatureProviderOptions;
+        protected features: FeatureCollection<Geometry, {
+                [name: string]: any;
+        }>;
+        protected featuresMap: {
+                [key: string]: Feature<Geometry, {
+                        [name: string]: any;
+                }>;
+        };
+        protected _updateFeatures(data: IRandomFeatureProviderOptions): void;
+        getFeatures(): FeatureCollection<Geometry, {
+                [name: string]: any;
+        }>;
+        getFeature(fid: string): Feature<Geometry, {
+                [name: string]: any;
+        }>;
+}
+
 /**
     * 数据源动画服务构建参数
     */
 export interface IDataAnimationServiceOptions {
+        /**
+            * 播放的开始索引号，如果设置，则从该位置开始播放，此时如果设置了toIdx，则播放到toIdx结束，否则播放到最后一个后从0开始继续播放
+            */
+        fromIdx?: number;
+        /**
+            * 播放的结束位置，与fromIdx配置使用
+            */
+        toIdx?: number;
         /**
             * 时间间隔，默认30ms，仅对type为定时器类型生效
             */
@@ -5965,7 +6395,11 @@ export class DataAnimationService extends Evented {
         static DefaultOptions: IDataAnimationServiceOptions;
         static EventTypes: {
                 idxUpdate: string;
+                /**
+                    * 播放完最后一个回到idx=0的状态
+                    */
                 backUpdate: string;
+                stopped: string;
         };
         protected options: IDataAnimationServiceOptions;
         protected startFunc: (cb: () => void, interval?: number) => number;
@@ -6018,6 +6452,12 @@ export class DataAnimationService extends Evented {
 }
 
 export class LogService {
+        static DefaultStyles: {
+                logStyle: string;
+                warnStyle: string;
+                errorStyle: string;
+                noteStyle: string;
+        };
         /**
             * 输出一个错误日志
             * @param err 具体错误内容
@@ -6043,6 +6483,20 @@ export class LogService {
             * @param caller 调用对象
             */
         debug(msg: any, caller?: any, executor?: any): void;
+        /**
+            * 输出一段需要强调的话，将使用加粗高亮样式
+            * @param msg
+            * @param caller
+            * @param executor
+            */
+        note(msg: any, caller?: any, executor?: any): void;
+        /**
+            * 输出一段需要强调的话，将使用加粗高亮样式
+            * @param msg
+            * @param caller
+            * @param executor
+            */
+        custom(msg: any, cssTextStyle?: string, caller?: any, executor?: any): void;
 }
 /**
     * 日志服务
@@ -6135,12 +6589,27 @@ export interface IResourceConfigPredefined {
                 [key: string]: IFeatureStyleOptions;
         };
         /**
+            * 格点样式集合
+            */
+        gridStyles?: {
+                [key: string]: any;
+        };
+        /**
             *
             * 图片资源集合
             * @type {{ [key: string]: ImageLike }}
             * @memberof IResourceConfigPredefined
             */
         images?: {
+                [key: string]: ImageLike;
+        };
+        /**
+            *
+            * 图例资源集合（实际是图片）
+            * @type {{ [key: string]: ImageLike }}
+            * @memberof IResourceConfigPredefined
+            */
+        colorScales?: {
                 [key: string]: ImageLike;
         };
         /**
@@ -6212,9 +6681,11 @@ export const resourceTypePreDefined: {
         images: string;
         stopRules: string;
         featureStyles: string;
+        gridStyles: string;
         jsonFiles: string;
         rawFiles: string;
         texts: string;
+        colorScales: string;
 };
 /**
     * 图片资源构建器
@@ -6253,6 +6724,11 @@ export const stopRuleResouceCreator: ResourceCreator;
     * @param resourceInfo 资源描述信息
     */
 export const featureStyleResourceCreator: ResourceCreator;
+/**
+    * 构建格点样式的资源构造参数
+    * @param resourceInfo 资源描述信息
+    */
+export const gridStyleResourceCreator: ResourceCreator;
 /**
     * 资源管理器，提供了资源的加载、更新和删除操作，支持从配置文件或者构造参数构建资源，提供了资源ID级别的事件监听
     * 具有复用价值的资源才需要使用管理器管理
@@ -7171,6 +7647,185 @@ export class DODSUnpacker {
     protected getValue(): any;
 }
 
+export interface IFrameLineStyle {
+        visible?: boolean;
+        dashArray?: number[];
+        width?: number;
+        color?: string;
+}
+export interface IFrameContentStyle {
+        /**
+            * 左上padding距离
+            */
+        ltOffset?: number[];
+        /**
+            * 右下的padding距离
+            */
+        rbOffset?: number[];
+}
+export interface IFrameTickStyle {
+        position?: "cross" | "in" | "out";
+        length?: number;
+        minorCount?: number;
+        line?: IFrameLineStyle;
+}
+export interface IFrameTextStyle {
+        visible?: boolean;
+        font?: string;
+        color?: string;
+        offset?: number[];
+        textAlign?: string;
+        textBase?: string;
+        /**
+            * 旋转角度，默认是0，单位是度
+            */
+        angle?: number;
+        formater?: (idx: number, lbl: string) => string;
+}
+export interface IFrameTitleStyle {
+        /**
+            * 默认center。start是基于content的开始位置，end是基于content的结束位置
+            *
+            * 设置为start或者end的时候，一般需要同步调整标题的textAlign属性
+            */
+        position?: "start" | "end" | "center";
+        main?: IFrameTextStyle;
+        sub?: IFrameTextStyle;
+}
+export interface IFrameAxisLabelStyle {
+        text?: IFrameTextStyle;
+        text2?: IFrameTextStyle;
+        title?: IFrameTitleStyle;
+}
+export interface IFrameAxisStyle {
+        tick?: IFrameTickStyle;
+        label?: {
+                bottom?: IFrameAxisLabelStyle;
+                left?: IFrameAxisLabelStyle;
+        };
+}
+export interface IFrameLegendStyle {
+        mode?: "v" | "h";
+        /**
+            * 注意默认mode是v，当设置为h的时候需要调整宽高值
+            */
+        width?: number;
+        /**
+            * 注意默认mode是v，当设置为h的时候需要调整宽高值
+            */
+        height?: number;
+        skip?: number;
+        reverse?: boolean;
+        visible?: boolean;
+        border?: IFrameLineStyle;
+        label?: IFrameTextStyle;
+        /**
+            * 相对于内容区域右侧（v模式）或者底部（h模式）的偏移量
+            *
+            * 默认是v模式的 [20,0]，当设置为h模式时，要注意调整
+            */
+        offset?: number[];
+        tick?: {
+                style?: IFrameLineStyle;
+                length?: number;
+        };
+        /**
+            * 如果提供的是可绘制的图片，则忽略除了宽高之外的其他属性
+            *
+            * 如果是字符串，将会使用loader进行处理，需要链接图片的时候可以先通过资源管理器加载后使用资源进行表示
+            */
+        color: StopRules | IStopRulesOptions | CanvasImageSource | string;
+}
+export interface IFrameDrawStyle {
+        background?: string;
+        content?: IFrameContentStyle;
+        border?: IFrameLineStyle;
+        gridLines?: {
+                major?: IFrameLineStyle;
+                minor?: IFrameLineStyle;
+        };
+        title?: IFrameTitleStyle;
+        axis?: IFrameAxisStyle;
+        legend?: IFrameLegendStyle;
+}
+export interface IFrameUpdateOptions {
+        x: {
+                percent: number;
+                label: string;
+        }[];
+        y: {
+                percent: number;
+                label: string;
+        }[];
+}
+export interface IFrameDrawServiceOptions {
+        /**
+            * 决定了使用哪种布局的默认值，不同的布局方式右侧和下侧空余的空间不同。
+            *
+            * 注意drawOptions中的值会覆盖默认值
+            */
+        defaultMode: "h" | "v";
+}
+export class FrameDrawService {
+        static VDefaultOptions: IFrameDrawStyle;
+        static HDefaultOptions: IFrameDrawStyle;
+        constructor(options?: IFrameDrawServiceOptions);
+        /**
+            * 设置绘制样式
+            * @param drawOptions
+            * @param partial 是否部分更新，默认true。如果想完全重新设置一个全新的样式，设置该值为false
+            * @returns
+            */
+        setDrawOptions(drawOptions: IFrameDrawStyle, partial?: boolean): this;
+        update(context: {
+                content: CanvasImageSource;
+                x: {
+                        /**
+                            * 距离坐标原点的距离
+                            */
+                        percent: number;
+                        label: string;
+                        label2?: string;
+                }[];
+                y: {
+                        /**
+                            * 距离坐标原点的距离
+                            */
+                        percent: number;
+                        label: string;
+                        label2?: string;
+                }[];
+                mainTitle?: string;
+                subTitle?: string;
+                vTitle?: string;
+                hTitle?: string;
+                vSubTitle?: string;
+                hSubTitle?: string;
+        }): HTMLCanvasElement;
+        /**
+            * 使用高度层的provider创建x和y轴坐标
+            * @param sectionPath
+            * @param provider
+            * @param yList
+            * @param xCount
+            * @returns
+            */
+        static getAxisArrayFromZProviderAndPath(sectionPath: {
+                x: number;
+                y: number;
+        }[], zValues: number[], yList: number[], xCount?: number, xDecimal?: number): {
+                xArr: {
+                        label: string;
+                        label2: string;
+                        percent: number;
+                }[];
+                yArr: {
+                        label: string;
+                        percent: number;
+                }[];
+        };
+}
+
 /**
     * 绘制形状基础类
     *
@@ -7331,7 +7986,7 @@ export function registerDrawPlotCreator(drawType: string, creator: (points: numb
     * @param {number[][]} points 初始点
     * @return {*}  {PlotShapeBase}
     */
-export function createDrawPlot(drawType: string, points: number[][]): PlotShapeBase;
+export function createDrawPlot(drawType: string, points: number[][], options?: any): PlotShapeBase;
 
 /**
   * 绘制类型描述
@@ -7540,6 +8195,10 @@ export interface IVectorMapToolOptions {
             * 绘制过程中是否锁定地图，默认false
             */
         lockMapWhenPlot?: boolean;
+        /**
+            * 形状的初始化参数，如果形状支持初始化的时候传入参数，可在此传入
+            */
+        shapeOptions?: any;
 }
 /**
     * 地图矢量绘制工具
@@ -7563,6 +8222,11 @@ export abstract class VectorMapTool extends Evented implements IMapTool {
                     */
                 drawFinish: string;
                 pointAdd: string;
+                /**
+                    * 绘制完且释放相关绘制项之后
+                    * 如果需要获取绘制的数据，请使用请监听EventTypes.drawFinish
+                    */
+                afterFinish: string;
         };
         /**
             * 鼠标按下多久视为拖动地图，不执行绘制响应，默认500ms
@@ -7597,6 +8261,7 @@ export abstract class VectorMapTool extends Evented implements IMapTool {
         protected onPointerDown: (args: IVectorMapToolPointerEventArgs) => void;
         protected onPointerMove: (args: IVectorMapToolPointerEventArgs) => void;
         protected onPointerUp: (args: IVectorMapToolPointerEventArgs) => void;
+        addPoint(pt: number[]): void;
         begin(properties?: any): void;
         end(): void;
         setMap(map: any): void;
@@ -7706,17 +8371,81 @@ export function getProperlyWebGLVersion(): number;
 export {};
 
 /**
-  * 绘制圆角矩形
-  *
-  * @export
-  * @param {*} cxt 绘制上下文
-  * @param {*} x x坐标
-  * @param {*} y y坐标
-  * @param {*} width 矩形宽
-  * @param {*} height 矩形高
-  * @param {*} radius 圆角半径
-  */
+    * 绘制圆角矩形
+    *
+    * @export
+    * @param {*} cxt 绘制上下文
+    * @param {*} x x坐标
+    * @param {*} y y坐标
+    * @param {*} width 矩形宽
+    * @param {*} height 矩形高
+    * @param {*} radius 圆角半径
+    */
 export function drawRoundRect(cxt: any, x: any, y: any, width: any, height: any, radius: any): void;
+/**
+    * 自定义绘制的高度列表。会使用上下两层数据进行线性插值
+    *
+    * 对于仰角层数据，provider的zValues需要是从小到大的仰角原始值，单位是度
+    *
+    * 对于高度层数据，provider的zValues需要是从小到大的高度层原始值，单位是米
+    * @param provider
+    * @param pts
+    * @param colorRules
+    * @param outputZValues 默认从500到10000，按照500米的间隔
+    * @param isElevationLayer 是否是仰角层数据，默认false
+    * @param staHeight 测站高度，默认为0。建议传入实际测站高度，否则会有偏差
+    * @param width
+    * @param height
+    * @param maxHgt
+    * @param dim
+    * @param canvas
+    */
+export function drawCustomGridSection(provider: IGridDataProvider, pts: ({
+        x: number;
+        y: number;
+}[]) | number[], colorRules: GridColorFieldGL, outputZValues?: number[], isElevationLayer?: boolean, staHeight?: number, width?: number, height?: number, dim?: number, canvas?: any): {
+        canvas: HTMLCanvasElement;
+        path: {
+                x: number;
+                y: number;
+        }[];
+        maxVal: number;
+        minVal: number;
+        outputZValues?: undefined;
+} | {
+        canvas: HTMLCanvasElement;
+        path: {
+                x: number;
+                y: number;
+        }[];
+        maxVal: number;
+        minVal: number;
+        outputZValues: number[];
+};
+/**
+    * 绘制三维格点剖面。仅填色，不会绘制坐标轴等附加内容
+    * @param provider
+    * @param pts
+    * @param colorRules
+    * @param width
+    * @param height
+    * @param maxHgt
+    * @param dim
+    * @param canvas 如果传入自定义canvas，则在此canvas上绘制，width和height参数失效
+    * @returns
+    */
+export function drawGridSection(provider: IGridDataProvider, pts: ({
+        x: number;
+        y: number;
+}[]) | number[], colorRules: GridColorFieldGL, width?: number, height?: number, maxHgt?: number, dim?: number, canvas?: any): {
+        canvas: HTMLCanvasElement;
+        path: {
+                x: number;
+                y: number;
+        }[];
+        maxVal: number;
+        minVal: number;
+};
 
 /**
     * 将风速转换为字体标号
@@ -7827,6 +8556,20 @@ export function defaultVal(val: any, defaultVal: any): any;
     * @param defaultOptions 默认参数
     */
 export function setOptions(obj: any, options: any, defaultOptions?: any): any;
+/**
+    * 对对象和数组执行深拷贝，函数等无法被深拷贝的对象仍然维持原引用
+    */
+export function deepCopyLiteral(obj: any, newObj?: any): any;
+/**
+    * 使用提供的自定义值覆盖默认值到一个新的对象中，会执行深度赋值
+    *
+    * 如 default:{a:1,b:{c:2,d:3}},options:{b:{c:3}}，则会得到 {a:1,b:{c:3,d:3}}
+    * @param obj
+    * @param options
+    * @param defaultOptions
+    * @returns
+    */
+export function setOptionsDeep(obj: any, options: any, defaultOptions?: any): any;
 /**
     * 根据UV获取风向风速
     * @param uv [u,v]
@@ -8101,9 +8844,16 @@ export function loadAllImages(images: string[]): Promise<{
 }>;
 export function randomValueInRange(min: number, max: number): number;
 /**
+    * 根据extent生成三维空间随机点
+    * @param extent
+    * @param withZ 默认true
+    * @returns
+    */
+export function randomPointInExtent(extent: IDataExtent, withZ?: boolean): number[];
+/**
     * 获取数据空间内的一个随机点
     * @param options
-    * @param withZ
+    * @param withZ 默认true
     */
 export function randomPointInGrid(options: IGridDataOptions, withZ?: boolean): number[];
 /**
@@ -8121,12 +8871,49 @@ export function bufferExtent(lat: number, lon: number, width: number, height: nu
     * @returns 高度
     */
 export function p2h(p: number, p0?: number): number;
+/**
+    * 创建雷达距离圈的GeoJSON
+    * @param centerLonlat 中心点，经度在前，纬度在后
+    * @param radiusArrInKM 距离圈数组，单位是千米
+    * @param crossArrInDeg 交叉线的角度数组，一条交叉线会默认延伸至另一端，即45度的交叉线会从45度延伸至225度，所以不需要再传入225。默认为[0,45,90,135]
+    * @param labelPositions 标记点的位置数组，使用距离和角度来确定标签点。可以传入自定义的value之，会被写入属性中。显示的位置可以通过图层的offset进行微调。
+    *
+    * 默认值为：
+    * [
+        {
+            distance: 100,
+            angle: 90,
+            value: 100
+        },
+        {
+            distance: 200,
+            angle: 90,
+            value: 200
+        },
+        {
+            distance: 300,
+            angle: 90,
+            value: "300km"
+        }
+    ]
+    * @returns 返回具有距离圈，角度线以及给定标签位置的点的geojson FeatureCollection
+    *
+    * 其中距离圈是多边形，具有value字段表示距离（千米）
+    * 角度线是线条，具有value字段表示角度（degree）
+    * 标签位置是点，具有value字段表示传入的标签value（不传默认为距离）
+    */
+export function createRadarRangeRingGeoJSON(centerLonlat: number[], radiusArrInKM: number[], crossArrInDeg?: number[], labelPositions?: {
+        distance: number;
+        angle: number;
+        value?: string | number;
+}[], steps?: number): GeoJSON.FeatureCollection;
 
 /**
     * 内置的各类切片地图的key
     */
 export const preDeinfedImageTileTokens: {
         tdt: string;
+        zkxt: string;
 };
 /**
     * 内置的切片地图的名称
@@ -8160,6 +8947,12 @@ export const predefinedImageTiles: {
         mtb: string;
         nasaNight: string;
         windy: string;
+        vectorTop: string;
+        zkxtNormal: string;
+        zkxtTerrain: string;
+        zkxtSatellite: string;
+        zkxtSatelliteAnnotation: string;
+        zkxtTerrainAnnotation: string;
 };
 /**
     * 基于URL模板的切片地图参数
@@ -8211,6 +9004,7 @@ export function addCustomImageTileRules(name: string, rule: IImageTileRule): voi
 export function getImageTileUrls(tileName: string): IImageTileRule;
 
 export function init(token?: string): void;
+export function auth(): Promise<void>;
 
 /**
     * Canvas2d格点图层构造参数
@@ -8292,6 +9086,7 @@ export interface ILCanvasLayerOptions extends L.LayerOptions {
         /**
             *
             * 掩膜边界。可以是一个GeoJSON的多边形对象集合，也可以是保存这个集合的资源ID
+            * mask仅支持矢量数据
             * @type {(string|object)}
             * @memberof ILCanvasLayerOptions
             */
@@ -8311,6 +9106,10 @@ export interface ILCanvasLayerOptions extends L.LayerOptions {
             * 是否忽视全局的retina配置，retina生效需要全局配置启用，加上这里不设置或者设置为false，加上图层本身支持
             */
         ignoreRetina?: boolean;
+        /**
+            * 是否在图层可见时才进行重绘，默认为false，表示图层不可见时也会进行重绘
+            */
+        drawWhenVisible?: boolean;
 }
 /**
     * Leaflet Canvas重绘参数
@@ -8352,7 +9151,7 @@ export interface ILCanvasRedrawParams {
     * @class LCanvasLayer
     * @extends {L.Layer}
     */
-export abstract class LCanvasLayer extends L.Layer {
+export abstract class LCanvasLayer extends L.Layer implements IQELayer {
         protected _locked: number;
         protected _canvas: HTMLCanvasElement;
         protected layerOptions: ILCanvasLayerOptions;
@@ -8427,6 +9226,7 @@ export abstract class LCanvasLayer extends L.Layer {
             * @memberof LCanvasLayer
             */
         abstract setVisible(visible: boolean): this;
+        isVisible(): boolean;
         protected setMoving: () => void;
         /**
             * 手动触发重绘
@@ -8798,6 +9598,7 @@ export abstract class LGLTileBaseLayer<TDrawOptions> extends L.GridLayer impleme
         protected _planeOptions: TDrawOptions;
         constructor(options: ILGLTileBaseLayerOptions);
         setVisible(visible: boolean): this;
+        isVisible(): boolean;
         createTile(coords: any): HTMLElement;
         protected _addTile(coords: any, container: any): void;
         protected _removeTile(key: string): void;
@@ -8978,6 +9779,8 @@ export class LMapboxGLLayer extends L.Layer implements IConfigCreatableLayer {
         setDrawOptions(drawOptions: any): this;
         setDataSource(dataSource: any): this;
         initialize(options: any): void;
+        setVisible(visible: boolean): this;
+        isVisible(): boolean;
         onAdd(map: any): this;
         onRemove(map: any): this;
         getEvents(): {
@@ -9021,8 +9824,854 @@ export class LAxisLayer extends LCanvas2DLayer {
         protected onRedraw(params: ILCanvasRedrawParams): void;
 }
 
+export interface ILGLLineOptions extends ILGLVectorBaseLayerOptions {
+        /**
+            * 是否会频繁更新坐标，默认true，有利于提高性能
+            */
+        staticVertex?: boolean;
+        /**
+            * 是否是静态样式，默认true，有利于提高性能
+            *
+            * 当需要根据线段属性计算颜色和宽度时，需要设置为false
+            */
+        staticStyle?: boolean;
+        /**
+            * 自定义的GL上下文
+            */
+        customContext?: ILGLContext;
+}
+export class LGLLine extends LGLVectorBaseLayer implements ILGLObj {
+        static DefaultOptions: ILGLLineOptions;
+        constructor(options?: ILGLLineOptions);
+        protected layerOptions: ILGLLineOptions;
+        protected bufferDirty: boolean;
+        protected program: ProgramInfo;
+        protected buffers: BufferInfo;
+        protected uniforms: any;
+        protected visible: boolean;
+        protected lineWidth: number;
+        protected lineColor: number[];
+        setDrawOptions(drawOptions: FeatureStyle | IFeatureStyleOptions | string, partialUpdate?: boolean): this;
+        setupGL(): ILGLObj;
+        protected _createStyleObjectFromStyleOptions(options: IFeatureStyleOptions): FeatureStyle;
+        protected onRedraw(params: ILCanvasRedrawParams): this;
+        /**
+            * 手动触发绘制，仅当外部提供drawContext时使用
+            * @returns
+            */
+        draw(): ILGLObj;
+        destroy(): void;
+        protected onDataSourceUpdate: () => void;
+        protected updateBuffers(context: ILGLContext): void;
+        static qeName: string;
+}
+
+/**
+    * 基于GL的基础图层配置项
+    */
+export interface ILGLVectorBaseLayerOptions extends ILCanvasLayerOptions {
+        /**
+            *
+            * 是否缓存绘制样式，默认是，如果是样式不断刷新的图层则不要缓存
+            * @type {boolean}
+            * @memberof ILGLVectorBaseLayerOptions
+            */
+        cacheDrawOptions?: boolean;
+        /**
+            * 是否保留绘制的缓冲区，如果需要使用扩展的截图功能，需要设置为true，默认为false
+            *
+            * @type {boolean}
+            * @memberof ILGLVectorBaseLayerOptions
+            */
+        preserveDrawingBuffer?: boolean;
+}
+/**
+    * 基于GL的基础图层
+    *
+    * @export
+    * @abstract
+    * @class LGLVectorBaseLayer
+    * @extends {LCanvasLayer}
+    * @template TDrawOptions
+    */
+export abstract class LGLVectorBaseLayer extends LCanvasLayer implements IConfigCreatableLayer {
+        /**
+            *
+            * 默认配置
+            * @static
+            * @type {ILGLVectorBaseLayerOptions}
+            * @memberof LGLVectorBaseLayer
+            */
+        static DefaultOptions: ILGLVectorBaseLayerOptions;
+        protected layerOptions: ILGLVectorBaseLayerOptions;
+        protected dataSource: IFeaturesProvider;
+        protected drawOptions: FeatureStyle;
+        protected bufferDirty: boolean;
+        protected gl: WebGL2RenderingContext | WebGLRenderingContext;
+        protected context: ILGLContext;
+        /**
+            * 构建 LGLVectorBaseLayer.
+            * @param {ILGLVectorBaseLayerOptions} options 构建参数
+            * @memberof LGLVectorBaseLayer
+            */
+        constructor(options: ILGLVectorBaseLayerOptions);
+        setVisible(visible: boolean): this;
+        protected abstract setupGL(): any;
+        protected deleteFrameBufferInfo(gl: WebGLRenderingContext, fbi: FramebufferInfo): void;
+        protected deleteBufferInfo(gl: WebGLRenderingContext, bufferInfo: BufferInfo): void;
+        protected destroyGL(ctx: WebGL2RenderingContext | WebGLRenderingContext): void;
+        protected _resize(evt: any): void;
+        protected _redraw(): void;
+        protected onCanvasReady(canvas: HTMLCanvasElement): void;
+        /**
+            *
+            * 内部使用
+            * @param {*} map
+            * @return {*}
+            * @memberof LGLVectorBaseLayer
+            */
+        onRemove(map: any): this;
+        /**
+            * 销毁图层，销毁之前先移除
+            *
+            * @memberof LGLVectorBaseLayer
+            */
+        destroy(): void;
+        /**
+            * 设置数据源
+            *
+            * @param {IFeaturesProvider} dataSource
+            * @return {*}  {this}
+            * @memberof LGLVectorBaseLayer
+            */
+        setDataSource(dataSource: IFeaturesProvider): this;
+        protected onDataSourceUpdate: () => void;
+        reinit(): this;
+        /**
+            * 设置绘制参数
+            *
+            * @param {(string | IFeatureStyleOptions | FeatureStyle)} drawOptions
+            * @param {boolean} [partialUpdate=true]
+            * @return {*}  {this}
+            * @memberof LGLVectorBaseLayer
+            */
+        setDrawOptions(drawOptions: string | FeatureStyle | IFeatureStyleOptions, partialUpdate?: boolean): this;
+        protected abstract _createStyleObjectFromStyleOptions(options: IFeatureStyleOptions): FeatureStyle;
+        protected supportRetina(): boolean;
+}
+
 export function gridOptions2Bounds(options: IGridDataOptions): L.LatLngBounds;
 export function createTileLayer(tileName: string, extraOptions?: L.TileLayerOptions): L.TileLayer;
+
+/**
+    * Cesium视图构建对象
+    *
+    * @export
+    * @interface ICViewOptions
+    * @extends {Viewer.ConstructorOptions}
+    */
+export interface ICViewOptions extends Viewer.ConstructorOptions {
+        /**
+            *
+            * 初始化时的视野范围
+            * @type {{
+            *         west: number,
+            *         south: number,
+            *         east: number,
+            *         north: number
+            *     }}
+            * @memberof ICViewOptions
+            */
+        defaultRect?: {
+                west: number;
+                south: number;
+                east: number;
+                north: number;
+        };
+        /**
+            * 默认的切片背景，可以从[predefinedImageTiles]中进行选取
+            *
+            * @type {((string | IImageTileRule)[])}
+            * @memberof ICViewOptions
+            */
+        defaultTiles?: (string | IImageTileRule)[];
+        /**
+            * 是否增加大气效果，如果显示，则缩小后地图颜色会减淡，默认关闭
+            *
+            * @type {boolean}
+            * @memberof ICViewOptions
+            */
+        showGroundAtmosphere?: boolean;
+        /**
+            * 是否监听摄像机的高度显著变化。默认监听。
+            * 如果不需要对高度发生变化后进行响应可以关闭，如果使用了矢量图层（CGeoJSONLayer）中的避免遮盖（avoidCollision）功能，则需要打开，否则遮盖功能会出现异常。
+            *
+            * @type {boolean}
+            * @memberof ICViewOptions
+            */
+        handleCameraChange?: boolean;
+        /**
+            * 是否显示更高清的星空图，默认false
+            */
+        betterStars?: boolean;
+        /**
+            * 使用的地形服务。支持cesium和中科星图（可以通过preDeinfedImageTileTokens.zkxt来设置token），不设置则使用cesium默认值。
+            *
+            * 如果不设置，则可以自行设置terrainProvider。
+            */
+        defaultTerrain?: "cesium" | "zkxt";
+}
+/**
+    * 基于Cesium Viewer的视图
+    *
+    * @export
+    * @class CView
+    * @extends {Viewer}
+    * @implements {IMap}
+    */
+export class CView extends Viewer implements IMap {
+        /**
+            * 默认参数
+            *
+            * @static
+            * @type {ICViewOptions}
+            * @memberof CView
+            */
+        static DefaultOptions: ICViewOptions;
+        toolService: MapToolService;
+        /**
+            * 等值线图层容器
+            *
+            * @type {PrimitiveCollection}
+            * @memberof CView
+            */
+        contourLayers: PrimitiveCollection;
+        /**
+            * 栅格图层容器
+            *
+            * @type {PrimitiveCollection}
+            * @memberof CView
+            */
+        gridLayers: PrimitiveCollection;
+        /**
+            * 背景图层容器
+            *
+            * @type {PrimitiveCollection}
+            * @memberof CView
+            */
+        baseMapLayers: PrimitiveCollection;
+        /**
+            * 顶层地图容器
+            *
+            * @type {PrimitiveCollection}
+            * @memberof CView
+            */
+        topMapLayers: PrimitiveCollection;
+        /**
+            * 标签图层容器
+            *
+            * @type {PrimitiveCollection}
+            * @memberof CView
+            */
+        markerLayers: PrimitiveCollection;
+        /**
+            *站点图层容器
+            *
+            * @type {PrimitiveCollection}
+            * @memberof CView
+            */
+        featureLayers: PrimitiveCollection;
+        /**
+            * 顶层图层容器
+            *
+            * @type {PrimitiveCollection}
+            * @memberof CView
+            */
+        topMostLayers: PrimitiveCollection;
+        /**
+            * 地表图层容器
+            *
+            * @type {PrimitiveCollection}
+            * @memberof CView
+            */
+        groundLayers: PrimitiveCollection;
+        /**
+            * 摄像机高度发生显著变化（超过10000米）的事件
+            *
+            * @type {Event}
+            * @memberof CView
+            */
+        cameraHeightChanged: Event;
+        protected options: ICViewOptions;
+        /**
+            * 构建CView
+            * @param {(string | Element)} container 容器对象
+            * @param {ICViewOptions} [options] 构建参数
+            * @memberof CView
+            */
+        constructor(container: string | Element, options?: ICViewOptions);
+        lookAt(lon: number, lat: number, height?: number, options?: {
+                heading?: number;
+                pitch?: number;
+        }): void;
+        /**
+            * async版本的camera.flyTo，简化了传值方式
+            * @param lon 经度
+            * @param lat 纬度
+            * @param height 高度，单位是米
+            * @param options
+            * @returns
+            */
+        goto(lon: number, lat: number, height?: number, options?: {
+                heading?: number;
+                pitch?: number;
+                duration?: number;
+                easing?: EasingFunction.Callback;
+        }): Promise<void>;
+        getCameraHeight(): number;
+        get cameraHeight(): number;
+        addLayerByConfig(config: IBatchLayerConfig): Promise<IConfigCreatableLayer[]>;
+}
+
+/**
+    * Cesium的填色图构建参数
+    *
+    * @export
+    * @interface ICPixelLayerOptions
+    * @extends {IC2DLayerOptions}
+    */
+export interface ICPixelLayerOptions extends IC2DLayerOptions {
+        indices?: Uint32Array;
+        ids?: Float32Array;
+}
+/**
+    * Cesium的填色图层
+    *
+    * @export
+    * @class CPixelLayer
+    * @extends {C2DLayer<IPixelLayerStyle3DOptions>}
+    */
+export class CPixelLayer extends C2DLayer<IPixelLayerStyle3DOptions> {
+        /**
+            * 默认参数
+            *
+            * @static
+            * @type {ICPixelLayerOptions}
+            * @memberof CPixelLayer
+            */
+        static DefaultOptions: ICPixelLayerOptions;
+        protected fillColors: Cartesian4[];
+        protected fillSteps: number[];
+        protected drawOptions: PixelLayerStyle3D;
+        protected splineMat: Matrix4;
+        protected options: ICPixelLayerOptions;
+        /**
+            * 构建图层
+            * @param {ICPixelLayerOptions} options 构建参数
+            * @memberof CPixelLayer
+            */
+        constructor(options?: ICPixelLayerOptions);
+        /**
+            * 设置绘制参数
+            * @param options 绘制参数
+            * @param partialUpdate 是否局部更新，默认true
+            * @returns
+            */
+        setDrawOptions(options: string | IPixelLayerStyle3DOptions | PixelLayerStyle3D, partialUpdate?: boolean): this;
+        /**
+            * 设置实际渲染的格点属性。主要在提供了高程信息做贴地时，匹配高程分辨率实现好的贴地效果。
+            * @param options
+            * @returns
+            */
+        setTargetGridOptions(options: IGridDataOptions): this;
+        protected resetCommand(resetVao?: boolean): void;
+        /**
+            * 系统函数，请勿框架外部调用
+            * @param frameState
+            */
+        update(frameState?: any): void;
+        destroy(): void;
+        protected _createStyleObjectFromStyleOptions(options: IPixelLayerStyle3DOptions): GridGLBaseStyle<IPixelLayerStyle3DOptions>;
+}
+
+/**
+    * Cesium中PrimitiveCollection的构建参数
+    *
+    * @export
+    * @interface IPrimitiveCollectionsOptions
+    */
+export interface IPrimitiveCollectionsOptions {
+        /**
+            * 是否显示
+            *
+            * @type {boolean}
+            * @memberof IPrimitiveCollectionsOptions
+            */
+        show?: boolean;
+        /**
+            * 是否在图元被移除的时候销毁图元
+            *
+            * @type {boolean}
+            * @memberof IPrimitiveCollectionsOptions
+            */
+        destroyPrimitives?: boolean;
+}
+/**
+    * Cesium下矢量图层的构造参数
+    *
+    * @export
+    * @interface ICGeoJSONLayerOptions
+    * @extends {IPrimitiveCollectionsOptions}
+    */
+export interface ICGeoJSONLayerOptions extends IPrimitiveCollectionsOptions {
+        /**
+            *
+            * 是否开启调试模式下的信息显示。如果为false，即使处于调试模式也不会显示相关调试信息。默认为false。
+            * @type {boolean}
+            * @memberof ICGeoJSONLayerOptions
+            */
+        debugShowPerformance?: boolean;
+        /**
+            *
+            * 是否缓存图层样式。如果是每次刷新都要更新样式，请设置为false。默认为true。
+            * @type {boolean}
+            * @memberof ICGeoJSONLayerOptions
+            */
+        cacheDrawOptions?: boolean;
+        /**
+         *
+         * 是否监听数据源的更新消息，如果监听则更新后自动触发重绘。默认为false。
+         * @type {boolean}
+         * @memberof ICGeoJSONLayerOptions
+         */
+        trackDataSource?: boolean;
+        lineTop?: boolean;
+        name?: string;
+        view?: CView;
+        handleResize?: boolean;
+        /**
+            * 是否在碰撞检测之前（如果在样式中开启了）预先创建所有对象
+            * 预先创建会消耗较多时间，但是后续检测会加速，否则每次检测完成后会重新创建对象，每次消耗的时间类似，第一次加载会比较快。
+            * 默认预先创建，当存在大量文本的时候建议更换为每次创建。
+            *
+            * @type {boolean}
+            * @memberof ICGeoJSONLayerOptions
+            */
+        collisionCreateAll?: boolean;
+        /**
+            * 碰撞检测模式，默认是仅隐藏实际被检测到的标签
+            */
+        collisionDetectMode?: CollisionDetectMode;
+        /**
+            *
+            * 数据拾取的方式。默认为none，不进行数据拾取。
+            * @type {("none" "all")}
+            * @memberof ICGeoJSONLayerOptions
+            */
+        pickType?: "none" | "all";
+        /**
+            * 是否允许开启点的碰撞检测，默认不允许，此时样式中点的avoidCollision失效（标签的仍然生效）
+            * 如果希望点本身也支持碰撞检测，请开启该选项，同时设置样式中的avoidCollision为true。
+            */
+        allowPointCollisionDetect?: boolean;
+}
+/**
+    * Cesium三维矢量图层
+    *
+    * @export
+    * @class CGeoJSONLayer
+    * @extends {PrimitiveCollection}
+    * @implements {IConfigCreatableLayer}
+    */
+export class CGeoJSONLayer extends PrimitiveCollection implements IConfigCreatableLayer {
+        /**
+            * 默认参数
+            *
+            * @static
+            * @type {ICGeoJSONLayerOptions}
+            * @memberof CGeoJSONLayer
+            */
+        static DefaultOptions: ICGeoJSONLayerOptions;
+        /**
+            * 拾取事件
+            *
+            * @type {Event}
+            * @memberof CGeoJSONLayer
+            */
+        pickEvent: Event;
+        protected options: ICGeoJSONLayerOptions;
+        protected drawOptions: FeatureStyle3D;
+        protected dataSource: IFeaturesProvider;
+        /**
+            * 构建CGeoJSONLayer
+            * @param {ICGeoJSONLayerOptions} [options]
+            * @memberof CGeoJSONLayer
+            */
+        constructor(options?: ICGeoJSONLayerOptions);
+        /**
+            * 设置渲染参数
+            *
+            * @param {(FeatureStyle | IFeatureStyleOptions | string)} drawOptions
+            * @param {boolean} [partialUpdate=true] 是否部分更新参数。如果部分更新则未更新部分使用现有参数，否则全量构建行的样式对象。如果传入的已经是FeatureStyle对象，则该参数不生效，直接使用传入的参数。
+            * @return {*}  {this}
+            * @memberof LGeoJSONLayer
+            */
+        setDrawOptions(drawOptions: FeatureStyle3D | IFeatureStyle3DOptions | string, partialUpdate?: boolean): this;
+        /**
+            * 设置数据源
+            *
+            * @param {IFeaturesProvider} dataSource 数据源
+            * @return {*}  {this}
+            * @memberof LGeoJSONLayer
+            */
+        setDataSource(dataSource: IFeaturesProvider): this;
+        setVisible(visible: boolean): this;
+        isVisible(): boolean;
+        protected handlePick: (movement: any) => void;
+        protected resetCollisionObjects: () => void;
+        protected redraw(): any;
+        protected redrawFromDataSourceTracking: () => void;
+        destroy(): void;
+        update(frameState: any): void;
+}
+
+/**
+    * Cesium的切面图填色构建参数
+    *
+    * @export
+    * @interface ICSectionLayerOptions
+    * @extends {IC3DLayerOptions}
+    */
+export interface ICSectionLayerOptions extends IC3DLayerOptions {
+        /**
+            * 固定平面，默认是经纬度平面，即做垂直剖面
+            */
+        fixedPlane?: CFixedPlane;
+        /**
+            * 剖面模式，默认单个剖面，可选多个剖面
+            */
+        sectionMode?: "single" | "multiple";
+}
+export enum CFixedPlane {
+        /**
+            * 固定经纬度平面，如下平面，剖面的y轴值高度，x在固定平面上，固定平面的x轴是lat方向（值是经度），y轴是lon方向（值是纬度）
+            */
+        lonLat = 0,
+        /**
+            * 固定经度和高度平面，如右平面，剖面的y轴是纬度，x在固定平面上，固定平面的x轴是lon方向（值是纬度），y轴是level
+            */
+        lonZ = 1,
+        /**
+            * 固定纬度和高度平面，如近平面，剖面的y轴是经度，x在固定平面上，固定平面的x轴是lat方向（值是经度），y轴是level
+            */
+        latZ = 2,
+        /**
+            * 采用固定剖面显示平面的方式，默认将经度方向（沿南北）的剖面显示在经度的最小值上，将纬度方向（沿东西）方向的剖面显示在纬度的最大值上
+            * 可以通过setFixedLonLat来设置投影平面的经度和纬度
+            * 该模式下仅支持显示经纬度直线上的剖面，不支持显示任意路径的剖面
+            */
+        fixedLonLat = 3
+}
+export interface ISectionPoint {
+        x: number;
+        y: number;
+}
+/**
+    * Cesium的切面填色图层
+    */
+export class CSectionLayer extends C3DLayer<IPixelLayerStyle3DOptions> {
+        /**
+            * 默认参数
+            *
+            * @static
+            * @type {ICSectionLayerOptions}
+            * @memberof CPixelLayer
+            */
+        static DefaultOptions: ICSectionLayerOptions;
+        protected options: ICSectionLayerOptions;
+        protected fillColors: Cartesian4[];
+        protected fillSteps: number[];
+        protected drawOptions: PixelLayerStyle3D;
+        protected splineMat: Matrix4;
+        /**
+            * 构建图层
+            * @param {ICPixelLayerOptions} options 构建参数
+            * @memberof CPixelLayer
+            */
+        constructor(options?: ICSectionLayerOptions);
+        /**
+            * 设置绘制参数
+            * @param options 绘制参数
+            * @param partialUpdate 是否局部更新，默认true
+            * @returns
+            */
+        setDrawOptions(options: string | IPixelLayerStyle3DOptions | PixelLayerStyle3D, partialUpdate?: boolean): this;
+        setDataSource(dataSource: IGridDataProvider): this;
+        /**
+            * 删除指定的剖面路径
+            * @param key 要删除的剖面路径key，如果不传则清空
+            */
+        removeSectionPath(key?: string): void;
+        /**
+            * 设置剖面路径，默认是单剖面，每次会清楚现有剖面，如果构建图层时设置模式为多剖面，则每次会叠加新的剖面，可以手动调用removeSectionPath来进行删除旧的剖面
+            * @param path 剖面路径点
+            * @param fixedPlane 剖面平面，默认是以经纬度为底面，如果是多剖面模式，所有剖面的fixPlane都是相同，因此如果剖面点设置的不对，结果会异常
+            * @param redraw 默认为true，如果在加入地图之前设置，可以传入false
+            * @param key 剖面的唯一识别id，当sectionMode是multiple的时候，同一个key新的剖面会覆盖原来的剖面，single的时候该参数无效果
+            * @param interpPath 是否度路径进行插值，通常如果是用户手绘的简单路径，需要插值出精细的点，如果是代码生成的路径本身点数已经精细，则设置为false，避免插值耗时太久
+            * @returns
+            */
+        setSectionPath(path: ISectionPoint[] | number[][], fixedPlane?: CFixedPlane, redraw?: boolean, key?: string, interpPath?: boolean): this;
+        setLatSection(lat?: number, key?: string): void;
+        setLonSection(lon?: number, key?: string): void;
+        protected resetCommand(resetVao?: boolean): void;
+        /**
+            * 设置固定位经纬度平面上的剖面位置
+            * 该模式会使不规则路径失效
+            * @param lon
+            * @param lat
+            * @param updateFixedPlane
+            */
+        setFixedLonLat(point?: Cartesian2): void;
+        /**
+            * 系统函数，请勿框架外部调用
+            * @param frameState
+            */
+        update(frameState?: any): void;
+        protected _createStyleObjectFromStyleOptions(options: IPixelLayerStyle3DOptions): GridGLBaseStyle<IPixelLayerStyle3DOptions>;
+}
+
+export interface ICVolumeLayerOptions extends IC3DLayerOptions {
+    camera?: Camera;
+}
+export class CVolumeLayer extends C3DLayer<IVolumeLayerStyleOptions> {
+    static DefaultOptions: ICVolumeLayerOptions;
+    constructor(options: ICVolumeLayerOptions);
+    protected options: ICVolumeLayerOptions;
+    protected colors: Cartesian4[];
+    protected steps: number[];
+    protected drawOptions: VolumeLayerStyle;
+    setDrawOptions(options: IVolumeLayerStyleOptions, partialUpdate?: boolean): this;
+    setDataSource(dataSource: IGridDataProvider): this;
+    update(frameState?: any): void;
+    protected resetCommand(): void;
+    protected _createStyleObjectFromStyleOptions(options: IVolumeLayerStyleOptions): GridGLBaseStyle<IVolumeLayerStyleOptions>;
+}
+
+/**
+    *
+    * @export
+    * @interface ICWindLayerOptions
+    * @extends {IC3DLayerOptions}
+    */
+export interface ICWindLayerOptions extends IC3DLayerOptions {
+        /**
+            * 是否在移动的时候禁止拖尾，默认true
+            */
+        disableFadeWhenMoving?: boolean;
+        /**
+            * 是否在移动的时候隐藏粒子，默认false
+            */
+        hideWhenMoving?: boolean;
+}
+export class CWindLayer extends C3DLayer<IWind3DLayerStyleOptions> {
+        /**
+            * 默认参数
+            *
+            * @static
+            * @type {ICWindLayerOptions}
+            * @memberof CWindLayer
+            */
+        static DefaultOptions: ICWindLayerOptions;
+        protected fillColors: Cartesian4[];
+        protected fillSteps: number[];
+        protected drawOptions: Wind3DLayerStyle;
+        protected splineMat: Matrix4;
+        protected dataSource: IWindDataProvider;
+        protected options: ICWindLayerOptions;
+        /**
+            * 构建图层
+            * @param {ICPixelLayerOptions} options 构建参数
+            * @memberof CPixelLayer
+            */
+        constructor(options?: ICWindLayerOptions);
+        setDataSource(dataSource: IGridDataProvider): this;
+        /**
+            * 设置绘制参数
+            * @param options 绘制参数
+            * @param partialUpdate 是否局部更新，默认true
+            * @returns
+            */
+        setDrawOptions(options: string | IWind3DLayerStyleOptions | Wind3DLayerStyle, partialUpdate?: boolean): this;
+        protected resetCommand(resetVao?: boolean): void;
+        /**
+            * 系统函数，请勿框架外部调用
+            * @param frameState
+            */
+        update(frameState?: any): void;
+        destroy(): void;
+        protected _createStyleObjectFromStyleOptions(options: IWind3DLayerStyleOptions): GridGLBaseStyle<IWind3DLayerStyleOptions>;
+}
+
+/**
+    *
+    * @export
+    * @interface ICTubeLayerOptions
+    * @extends {IC3DLayerOptions}
+    */
+export interface ICGeometryLayerOptions extends IC3DLayerOptions {
+        vertices: Float32Array | Float32Array[];
+        indices: Uint32Array | Uint16Array | Uint32Array[] | Uint16Array[];
+        normals: Float32Array | Float32Array[];
+        st?: Float32Array | Float32Array[];
+        /**
+            * 数值，表示具体的函数，此处提供数值将不使用dataSource中的数值，每个顶点对应一个数值
+            */
+        values: Float32Array | Float32Array[];
+}
+export class CGeometryLayer extends C3DLayer<IGeometry3DLayerStyleOptions> {
+        /**
+            * 默认参数
+            *
+            * @static
+            * @type {ICWindLayerOptions}
+            * @memberof CWindLayer
+            */
+        static DefaultOptions: ICGeometryLayerOptions;
+        protected fillColors: Cartesian4[];
+        protected fillSteps: number[];
+        protected drawOptions: Geometry3DLayerStyle;
+        protected dataSource: IGridDataProvider;
+        protected options: ICGeometryLayerOptions;
+        /**
+            * 构建图层
+            * @param {ICGeometryLayerOptions} options 构建参数
+            * @memberof CGeometryLayer
+            */
+        constructor(options?: ICGeometryLayerOptions);
+        /**
+            * 设置绘制参数
+            * @param options 绘制参数
+            * @param partialUpdate 是否局部更新，默认true
+            * @returns
+            */
+        setDrawOptions(options: string | IGeometry3DLayerStyleOptions | Geometry3DLayerStyle, partialUpdate?: boolean): this;
+        protected resetCommand(resetVao?: boolean): void;
+        /**
+            * 系统函数，请勿框架外部调用
+            * @param frameState
+            */
+        update(frameState?: any): void;
+        destroy(): void;
+        protected _createStyleObjectFromStyleOptions(options: IGeometry3DLayerStyleOptions): GridGLBaseStyle<IGeometry3DLayerStyleOptions>;
+}
+
+export interface ICWindArrowLayerOptions extends ICLayerOptions {
+        /**
+            * 是否将创建箭头的worker保留在缓存，如果需要频繁更新箭头形状，则建议设置为true，默认为false
+            */
+        preserveGeometryWorker?: boolean;
+        /**
+            * 当数据源是格点数据时，支持自定义显示点位置的生成
+            *
+            * 返回 [lon,lat,hgt]
+            */
+        pointGenerator?: (idx: number) => number[];
+}
+/**
+    * 三维风矢量场，用于展示静态风向箭头，不支持基于数据源监听的动画
+    */
+export class CWindArrowLayer extends CLayer<IWindArrowLayerStyleOptions> {
+        static DefaultOptions: ICWindArrowLayerOptions;
+        constructor(options?: ICWindArrowLayerOptions);
+        protected fillColors: Cartesian4[];
+        protected fillSteps: number[];
+        protected dataSource: IWindDataProvider | IFeaturesProvider;
+        protected options: ICWindArrowLayerOptions;
+        protected drawOptions: WindArrowLayerStyle;
+        setDataSource(dataSource: any, forceUpdate?: boolean): this;
+        /**
+            * 设置绘制参数
+            * @param options 绘制参数
+            * @param partialUpdate 是否局部更新，默认true
+            * @returns
+            */
+        setDrawOptions(options: string | IWindArrowLayerStyleOptions | WindArrowLayerStyle, partialUpdate?: boolean): this;
+        protected resetCommand(resetVao?: boolean): void;
+        /**
+            * 系统函数，请勿框架外部调用
+            * @param frameState
+            */
+        update(frameState?: any): void;
+        destroy(): void;
+        protected _createStyleObjectFromStyleOptions(options: IWindArrowLayerStyleOptions): GridGLBaseStyle<IWindArrowLayerStyleOptions>;
+}
+
+export interface ICGroundLayerOptions extends IC2DLayerOptions {
+        /**
+            * 是否关闭光照，默认true
+            */
+        flat?: boolean;
+        /**
+            * 生成网格的度数间隔，默认是格点分辨率中更细的一个，默认最小值不小于0.01，不大于1
+            * 过于细致的网格会导致第一次渲染的时候加载时间较常
+            * 只有在网格分辨率很大（如超过了1度）或者很小（如小于0.01度）的时候才需要手动设置
+            */
+        granularity?: number;
+        /**
+            * 是否贴于地表，默认是
+            * 本图层仅支持二维数据显示，如果无需贴地，建议使用CPixelLayer以便支持三维数据
+            */
+        onGround?: boolean;
+}
+/**
+    * 格点贴地图层
+    */
+export class CGroundLayer extends C2DLayer<IPixelLayerStyleOptions> {
+        static DefaultOptions: ICGroundLayerOptions;
+        constructor(options?: ICGroundLayerOptions);
+        protected options: ICGroundLayerOptions;
+        protected fillColors: Cartesian4[];
+        protected fillSteps: number[];
+        protected drawOptions: PixelLayerStyle;
+        protected splineMat: number[];
+        /**
+            * 设置绘制参数
+            * @param options 绘制参数
+            * @param partialUpdate 是否局部更新，默认true
+            * @returns
+            */
+        setDrawOptions(options: string | IPixelLayerStyleOptions | PixelLayerStyle, partialUpdate?: boolean): this;
+        update(frameState?: any): void;
+        protected _createStyleObjectFromStyleOptions(options: IPixelLayerStyleOptions): GridGLBaseStyle<IPixelLayerStyleOptions>;
+}
+
+/**
+    * Leaflet下的等值线、色斑图追踪服务
+    *
+    * @export
+    * @class LTracingService
+    * @extends {TracingService<CGeoJSONLayer, ICGeoJSONLayerOptions>}
+    */
+export class CTracingService extends TracingService<CGeoJSONLayer, ICGeoJSONLayerOptions> {
+        /**
+            * 构建 LTracingService
+            * @memberof LTracingService
+            */
+        constructor();
+}
+
+/**
+  * 将Spectra对象转为Cesium的颜色
+  *
+  * @export
+  * @param {Spectra} color Spectra对象
+  * @return {*}  {Color}
+  */
+export function cColor(color: Spectra): Color;
+export function createCTileLayer(tileName: string): ImageryProvider;
+export function mcbGeometryLayerCreator(drawOptions: IGeometry3DLayerStyleOptions, dataSource: IMeshDataProvider, source: IGridDataProvider): Primitive;
+export function mcbLayerCreator(style: IVolumeLayerStyleOptions, dataSource: IMeshDataProvider): Primitive;
 
 /**
     * 支持[time[level]]的格点数据访问器
@@ -9032,12 +10681,6 @@ export interface IMeshDataProvider extends ITZDataProvider {
             * 生成Mesh的格点属性，当Mesh是由格点数据生成的时候可以提供
             */
         gridOptions?: IGridDataOptions;
-        /**
-            * 额外的元信息
-            */
-        meta: {
-                [key: string]: any;
-        };
         /**
             *
             * 向当前数据源增加一个格点场
@@ -9297,6 +10940,9 @@ export class WCBorder {
   * @extends {PlotLineBase}
   */
 export class PlotPolyline extends PlotLineBase {
+    constructor(points?: any, options?: {
+        finishPointCount: number;
+    });
     protected type: string;
     protected generate(): void;
 }
@@ -9337,6 +10983,10 @@ export interface ILGeoJSONLayerOptions extends ILCanvasLayerOptions {
             * @memberof ILGeoJSONLayerOptions
             */
         collisionDefaultFont?: string;
+        /**
+            * 碰撞检测模式，默认是仅隐藏实际被检测到的标签
+            */
+        collisionDetectModel?: CollisionDetectMode;
         /**
             *
             * 数据拾取的方式。默认为none，不进行数据拾取。
@@ -9782,6 +11432,11 @@ export class LVectorMapTool extends VectorMapTool {
         protected unsetListeners(): void;
         protected unlockMap(): void;
         protected lockMap(): void;
+        /**
+            * 往地图中增加一个经纬度
+            * @param pt
+            */
+        addPoint(pt: number[]): void;
 }
 
 /**
@@ -10296,81 +11951,90 @@ export class LMap extends L.Map implements IMap, IThemeMap {
         addLayerByConfig(config: IBatchLayerConfig | string): Promise<IConfigCreatableLayer[]>;
 }
 
-export interface ILGLLineOptions {
-    /**
-      * 是否会频繁更新坐标，默认false，有利于提高性能
-      */
-    static?: boolean;
-}
-export class LGLLine implements ILGLObj {
-    constructor(options?: ILGLLineOptions);
-    protected options: ILGLLineOptions;
-    protected dataSource: IFeaturesProvider;
-    protected drawOptions: PolylineStyle;
-    protected bufferDirty: boolean;
-    protected program: ProgramInfo;
-    protected buffers: BufferInfo;
-    protected uniforms: any;
-    protected visible: boolean;
-    protected lineWidth: number;
-    protected lineColor: number[];
-    setDrawOptions(drawOptions: PolylineStyle | IPolylineStyleOptions | string, partialUpdate?: boolean): this;
-    setDataSource(dataSource: IFeaturesProvider): LGLLine;
-    setup(context: ILGLContext): ILGLObj;
-    draw(context: ILGLContext): ILGLObj;
-    destroy(context: ILGLContext): void;
-    setVisible(visible: boolean): ILGLObj;
-    protected deleteBufferInfo(gl: WebGLRenderingContext, bufferInfo: BufferInfo): void;
-    protected onDataSourceUpdate: () => void;
-    protected updateBuffers(context: ILGLContext): void;
-    static qeName: string;
-}
-
 export interface ILGLContext {
     map: L.Map;
     gl: WebGLRenderingContext | WebGL2RenderingContext;
 }
 export interface ILGLObj {
-    setup(context: ILGLContext): ILGLObj;
+    setupGL(context: ILGLContext): ILGLObj;
     draw(context: ILGLContext): ILGLObj;
     destroy(context: ILGLContext): void;
     setVisible(visible: boolean): ILGLObj;
 }
 
-export interface IMeshDataOptions {
-    tCount: number;
-    zValues?: number[];
-}
-export interface IMeshObject {
-    vertices: BufferArray;
-    indices?: BufferArray;
-    properties?: {
-        [key: string]: any;
-    };
-}
-export interface IMeshCollection {
-    meshes: IMeshObject[];
-}
-
-export class WCPointD {
-    X: number;
-    Y: number;
-    constructor(X?: number, Y?: number);
-    clone(): WCPointD;
-}
-
 /**
-  * BorderLine class
-  *
-  * @author Yaqiang Wang
-  */
-export class WCBorderLine {
-    area: number;
-    extent: WCExtent;
-    isOutLine: boolean;
-    isClockwise: boolean;
-    pointList: WCPointD[];
-    ijPointList: WCIJPoint[];
+    * Cesium二维格点基础图层构建参数
+    *
+    * @export
+    * @interface IC2DLayerOptions
+    */
+export interface IC2DLayerOptions extends ICLayerOptions {
+}
+/**
+    * 基于Cesium Primitive的二维图层抽象类。
+    * 提供了数据texture生成、数据源监听后更新texture等功能
+    *
+    * @export
+    * @abstract
+    * @class C2DLayer
+    * @extends {Primitive}
+    */
+export abstract class C2DLayer<TDrawOptions> extends CLayer<TDrawOptions> implements IAnimationableLayer, IConfigCreatableLayer {
+        /**
+            * 默认参数
+            *
+            * @static
+            * @type {IC2DLayerOptions}
+            * @memberof C2DLayer
+            */
+        static DefaultOptions: IC2DLayerOptions;
+        protected options: IC2DLayerOptions;
+        protected preTexture: Texture;
+        protected preGrid: GridData;
+        protected preTexture2: Texture;
+        protected preGrid2: GridData;
+        protected dataPercent: number;
+        protected currentGrid: GridData;
+        protected currentTexture: Texture;
+        protected currentGrid2: GridData;
+        protected currentTexture2: Texture;
+        protected preHeight: number;
+        protected currentHeight: number;
+        protected dataSource: IGridDataProvider;
+        /**
+            * 构建图层实例
+            * @param {IC2DLayerOptions} [options] 构建参数
+            * @memberof C2DLayer
+            */
+        constructor(options?: IC2DLayerOptions);
+        /**
+            * 设置图层参数
+            *
+            * @param {IC2DLayerOptions} options 参数
+            * @param {boolean} [partialUpdate=true] 是否部分更新，默认是
+            * @return {*}
+            * @memberof C2DLayer
+            */
+        setLayerOptions(options: IC2DLayerOptions, partialUpdate?: boolean): void;
+        /**
+                    * 设置数据源
+                    *
+                    * @param {IGridDataProvider} dataSource
+                    * @return {*}  {this}
+                    * @memberof C2DLayer
+                    */
+        setDataSource(dataSource: IGridDataProvider): this;
+        /**
+            *
+            * 内部调用
+            * @memberof C2DLayer
+            */
+        clearPreDataSource(): void;
+        protected unsetDataSourceListener(): void;
+        protected setDataSourceListener(): void;
+        protected updateTDataPercent: () => void;
+        protected updateZDataPercent: () => void;
+        protected transferCurrentData: () => void;
 }
 
 /**
@@ -10459,6 +12123,19 @@ export interface IPointLabelScreenOptions {
         userObj?: any;
 }
 /**
+    * 当检测到被罩盖时候如何绘制
+    */
+export enum CollisionDetectMode {
+        /**
+            * 只要有一个元素与其他的遮盖，整个feature的所有内容都不显示（不参与碰撞检测的除外）
+            */
+        Hide_All_When_Any = 0,
+        /**
+            * 只隐藏当前检测到的元素
+            */
+        Hide_Only_Self = 1
+}
+/**
     * 碰撞检测类构造参数
     *
     * @export
@@ -10507,6 +12184,10 @@ export interface ICollisionDetectorOptions {
             * @memberof ICollisionDetectorOptions
             */
         objs?: IPointLabelScreenOptions[];
+        /**
+            * 碰撞检测的模式，默认是只隐藏被检测到的元素
+            */
+        collisonMode?: CollisionDetectMode;
 }
 /**
     * 碰撞检测器
@@ -10568,33 +12249,377 @@ export class CollisonDetector {
         clear(): void;
 }
 
+export interface IFeatureVolumeStyleOptions {
+        xDelta?: FeatureNumberField;
+        yDelta?: FeatureNumberField;
+        height: FeatureNumberField;
+        color?: FeatureColorField;
+        visible?: FeatureBooleanField;
+}
+export class FeatureVolumeStyle extends FeatureBaseClass<IFeatureVolumeStyleOptions> {
+        static DefaultOptions: IFeatureVolumeStyleOptions;
+        xDelta: FeatureNumberFunc;
+        yDelta: FeatureNumberFunc;
+        height: FeatureNumberFunc;
+        color: FeatureColorFunc;
+        visible: FeatureBooleanFunc;
+        constructor(options: IFeatureVolumeStyleOptions);
+        protected _update(options: IFeatureVolumeStyleOptions, reinit: boolean): void;
+}
+export interface IFeatureLabelStyle3DOptions extends IFeatureLabelStyleOptions {
+        volume?: IFeatureVolumeStyleOptions;
+}
+export class FeatureLabelStyle3D extends FeatureLabelStyle {
+        volume: FeatureVolumeStyle;
+        protected _update(options: IFeatureLabelStyle3DOptions, reinit: boolean): void;
+}
+export interface IPointStyle3DOptions extends IPointStyleOptions {
+        label?: IFeatureLabelStyle3DOptions[];
+}
+export class PointStyle3D extends PointStyle {
+        label: FeatureLabelStyle3D[];
+        constructor(options: IPointStyle3DOptions);
+        protected updateLabels(options: IPointStyle3DOptions): void;
+}
+export interface IPolylineStyle3DOptions extends IPolylineStyleOptions {
+        simpleLine?: FeatureBooleanField;
+        glowColor?: FeatureColorField;
+        glowPower?: FeatureNumberField;
+        taperPower?: FeatureNumberField;
+        dashColor?: FeatureColorField;
+        strokeColor?: FeatureColorField;
+        strokeWidth?: FeatureNumberField;
+}
+export class PolylineStyle3D extends PolylineStyle {
+        static DefaultOptions: IPolylineStyle3DOptions;
+        simpleLine: FeatureBooleanFunc;
+        glowColor: FeatureColorFunc;
+        glowPower: FeatureNumberFunc;
+        taperPower: FeatureNumberFunc;
+        dashColor: FeatureColorFunc;
+        strokeColor: FeatureColorFunc;
+        strokeWidth: FeatureNumberFunc;
+        /**
+            * 是否贴地，该属性针对当前图层为整体生效，默认false
+            */
+        clampToGround?: boolean;
+        constructor(options: IPolylineStyle3DOptions);
+        protected _update(options: IPolylineStyle3DOptions, reinit: boolean): void;
+}
+export interface IPolygonStyle3DOptions extends IPolygonStyleOptions {
+        label?: IFeatureLabelStyle3DOptions[];
+        extrudeHeight?: FeatureNumberField;
+        closeTop?: FeatureBooleanField;
+        closeBottom?: FeatureBooleanField;
+        strokeColor?: FeatureColorField;
+        lineStyle?: IPolylineStyle3DOptions;
+}
+export class PolygonStyle3D extends PolygonStyle {
+        static DefaultOptions: IPolygonStyle3DOptions;
+        label: FeatureLabelStyle3D[];
+        extrudeHeight: FeatureNumberFunc;
+        closeTop: FeatureBooleanFunc;
+        closeBottom: FeatureBooleanFunc;
+        strokeColor: FeatureColorFunc;
+        lineStyle: PolylineStyle3D;
+        constructor(options: IPolygonStyle3DOptions);
+        protected _update(options: IPolygonStyle3DOptions, reinit: boolean): void;
+        protected updateLineStyle(options: IPolygonStyleOptions): void;
+        protected updateLabels(options: IPolygonStyle3DOptions): void;
+}
+export interface IFeatureStyle3DOptions extends IFeatureStyleOptions {
+        point?: IPointStyle3DOptions;
+        polyline?: IPolylineStyle3DOptions;
+        polygon?: IPolygonStyle3DOptions;
+}
+export class FeatureStyle3D extends FeatureStyle {
+        point: PointStyle3D;
+        polyline: PolylineStyle3D;
+        polygon: PolygonStyle3D;
+        constructor(options: IFeatureStyle3DOptions);
+        protected _update(options: IFeatureStyle3DOptions, reinit: boolean): void;
+}
+/**
+    * 三维PointImageLayer专用样式
+    */
+export interface IPointImageStyle3DOptions {
+        /**
+            * 贴图，可以是一个图集
+            * 如果是一个url，请使用资源管理器预先加载完成后再传入
+            */
+        texture: GridImageFieldGL;
+        /**
+            * 贴图的行列数，默认1x1
+            * 一个图集中的所有贴图尺寸必须完全一致，相互之间没有空隙
+            */
+        textureDim?: GridNumberArrayFieldGL;
+        /**
+            * 单个贴图的显示大小，默认32
+            */
+        size?: number;
+        /**
+            * 随机缩放的系数最大值，默认是1，即不缩放
+            * 如果不为1，表示启用随机缩放，放大时候的最大倍数为配置的值，最小值为1.0/配置值
+            */
+        scaleMax?: number;
+}
+export class PointImageStyle3D extends StyleBaseClass<IPointImageStyle3DOptions> {
+        static DefaultOptions: IPointImageStyle3DOptions;
+        constructor(options: IPointImageStyle3DOptions);
+        /**
+            * 贴图，可以是一个图集
+            * 如果是一个url，请使用资源管理器预先加载完成后再传入
+            */
+        texture: TexImageSource;
+        /**
+            * 贴图的行列数，默认1x1
+            * 一个图集中的所有贴图尺寸必须完全一致，相互之间没有空隙
+            */
+        textureDim: number[];
+        /**
+            * 单个贴图的显示大小，默认32
+            */
+        size: number;
+        /**
+            * 随机缩放的系数最大值，默认是1，即不缩放
+            * 如果不为1，表示启用随机缩放，放大时候的最大倍数为配置的值，最小值为1.0/配置值
+            */
+        scaleMax: number;
+        protected _update(options: IPointImageStyle3DOptions, reinit: boolean): void;
+        protected _createCacheId(val: any): string;
+}
+
+export interface IC3DLayerOptions extends ICLayerOptions {
+}
+export abstract class C3DLayer<TDrawOptions> extends CLayer<TDrawOptions> implements IAnimationableLayer, IConfigCreatableLayer {
+    /**
+     * 默认参数
+     *
+     * @static
+     * @type {IC3DLayerOptions}
+     * @memberof C3DLayer
+     */
+    static DefaultOptions: IC3DLayerOptions;
+    constructor(options?: IC3DLayerOptions);
+    protected options: IC3DLayerOptions;
+    protected currentGrids: GridData[];
+    protected currentGrids2: GridData[];
+    protected currentGrids3: GridData[];
+    protected preGrids: GridData[];
+    protected preGrids2: GridData[];
+    protected preGrids3: GridData[];
+    protected currentTexture: CesiumDataTexture3D;
+    protected currentTexture2: CesiumDataTexture3D;
+    protected currentTexture3: CesiumDataTexture3D;
+    protected preTexture: CesiumDataTexture3D;
+    protected preTexture2: CesiumDataTexture3D;
+    protected preTexture3: CesiumDataTexture3D;
+    protected dataSource: IGridDataProvider;
+    protected dataPercent: number;
+    protected zValuesWithScale: number[];
+    protected resetCommand(resetVao?: boolean): void;
+    protected setZScale(): void;
+    setDrawOptions(drawOptions: string | TDrawOptions | GridGLBaseStyle<TDrawOptions>, partialUpdate?: boolean): this;
+    protected unsetDataSourceListener(): void;
+    protected updateTDataPercent: () => void;
+    protected transferCurrentData: () => void;
+    protected setDataSourceListener(): void;
+    setLayerOptions(options: IC3DLayerOptions, partialUpdate?: boolean): void;
+    setDataSource(dataSource: IGridDataProvider): this;
+    clearPreDataSource(): void;
+    update(frameState?: any): void;
+}
+
+export interface IPrimitiveLayerOptions {
+        geometryInstances?: GeometryInstance[] | GeometryInstance;
+        appearance?: Appearance;
+        depthFailAppearance?: Appearance;
+        show?: boolean;
+        modelMatrix?: Matrix4;
+        vertexCacheOptimize?: boolean;
+        interleave?: boolean;
+        compressVertices?: boolean;
+        releaseGeometryInstances?: boolean;
+        allowPicking?: boolean;
+        cull?: boolean;
+        asynchronous?: boolean;
+        debugShowBoundingVolume?: boolean;
+        shadows?: ShadowMode;
+        id?: string;
+}
+export interface ICLayerOptions extends IPrimitiveLayerOptions {
+        /**
+         *
+         * 是否跟踪数据源变化，如果是，会默认刷新，默认是
+         * @type {boolean}
+         * @memberof ICGridLayerOptions
+         */
+        trackDataSource?: boolean;
+        /**
+            *
+            * 是否缓存绘制样式，默认是，如果是样式不断刷新的图层则不要缓存
+            * @type {boolean}
+            * @memberof ICGridLayerOptions
+            */
+        cacheDrawOptions?: boolean;
+        /**
+            *
+            * 是否进行自动补帧，如果是，会记录上一次数据源，并根据当前数据源中对应的tz小数部分进行补帧
+            * @type {boolean}
+            * @memberof ICGridLayerOptions
+            */
+        interpFromPreSource?: boolean;
+        /**
+         *
+         * 图层名称，默认为系统唯一id
+         * @type {string}
+         * @memberof ICGridLayerOptions
+         */
+        name?: string;
+        /**
+            *
+            * 是否开启调试模式下的信息显示。如果为false，即使处于调试模式也不会显示相关调试信息。默认为false。
+            * @type {boolean}
+            * @memberof ICGridLayerOptions
+            */
+        debugShowPerformance?: boolean;
+        appearance?: Appearance;
+        /**
+            *
+            * 掩膜边界。可以是一个GeoJSON的多边形对象集合，也可以是保存这个集合的资源ID
+            * @type {(string|object)}
+            * @memberof IC2DLayerOptions
+            */
+        mask?: string | GeoJSON.GeoJsonObject;
+        /**
+            * 高度信息，可以是高度数组（格点属性需要与数据源一致），或者是数据源创建参数，或者是可以返回数据源创建参数的loader描述，如 u-500#res
+            *
+            * @type {(GridData|ILayerDataConfig|string)}
+            * @memberof IC2DLayerOptions
+            */
+        heightData?: IGridDataProvider | ILayerDataConfig | string;
+        /**
+            * 高度贴图的缺测值，默认9999
+            */
+        heightUndef?: number;
+}
+export abstract class CLayer<TDrawOptions> extends Primitive implements IAnimationableLayer, IConfigCreatableLayer {
+        /**
+         * 默认参数
+         *
+         * @static
+         * @type {ICLayerOptions}
+         * @memberof CLayer
+         */
+        static DefaultOptions: ICLayerOptions;
+        constructor(options?: ICLayerOptions);
+        protected options: ICLayerOptions;
+        protected sizeChanged: boolean;
+        protected sizeChanging: boolean;
+        protected resizeHandler: any;
+        protected _visible: boolean;
+        protected drawOptions: StyleBaseClass<TDrawOptions>;
+        protected emptyTexture: {};
+        protected maskCommand: Command;
+        protected maskClearCommand: Command;
+        protected maskTexture: Texture;
+        protected maskDepthTexture: Texture;
+        protected maskVao: VertexArray;
+        protected heightTexture: Texture;
+        protected dataSource: any;
+        protected vectorGridMode: "sd" | "uv";
+        protected parseNumberStopRules(sr: StopRules): {
+                numbers: number[];
+                steps: number[];
+        };
+        protected resetMaskCommand(): void;
+        protected createMaskVao(context: any, attrLocations: any): any;
+        protected createMaskCommand(context: any): void;
+        /**
+            * 设置图层参数
+            *
+            * @param {ICLayerOptions} options
+            * @param {boolean} [partialUpdate=true]
+            * @memberof CGridLayer
+            */
+        setLayerOptions(options: ICLayerOptions, partialUpdate?: boolean): void;
+        /**
+            * 设置图层数据源
+            *
+            * @param {IGridDataProvider} dataSource
+            * @return {*}  {this}
+            * @memberof CGridLayer
+            */
+        abstract setDataSource(dataSource: any): this;
+        /**
+            * 设置绘制参数
+            *
+            * @param {(string | TDrawOptions | GridGLBaseStyle<TDrawOptions>)} drawOptions
+            * @param {boolean} [partialUpdate=true]
+            * @return {*}  {this}
+            * @memberof CGridLayer
+            */
+        setDrawOptions(drawOptions: string | TDrawOptions | GridGLBaseStyle<TDrawOptions>, partialUpdate?: boolean): this;
+        protected abstract _createStyleObjectFromStyleOptions(options: TDrawOptions): StyleBaseClass<TDrawOptions>;
+        protected parseColorStopRules(sr: StopRules): {
+                colors: Cartesian4[];
+                steps: number[];
+        };
+        protected handleSizeChanged(): void;
+        setVisible(visible: boolean): this;
+        isVisible(): boolean;
+        clearPreDataSource(): void;
+        protected resetCommand(resetVao?: boolean): void;
+        /**
+            * 内部调用
+            *
+            * @param {*} [frameState]
+            * @return {*}
+            * @memberof C2DLayer
+            */
+        update(frameState?: any): void;
+        destroy(): void;
+}
+
+export interface IMeshDataOptions {
+    tCount: number;
+    zValues?: number[];
+}
+export interface IMeshObject {
+    vertices: BufferArray;
+    indices?: BufferArray;
+    properties?: {
+        [key: string]: any;
+    };
+}
+export interface IMeshCollection {
+    meshes: IMeshObject[];
+}
+
+export class WCPointD {
+    X: number;
+    Y: number;
+    constructor(X?: number, Y?: number);
+    clone(): WCPointD;
+}
+
+/**
+  * BorderLine class
+  *
+  * @author Yaqiang Wang
+  */
+export class WCBorderLine {
+    area: number;
+    extent: WCExtent;
+    isOutLine: boolean;
+    isClockwise: boolean;
+    pointList: WCPointD[];
+    ijPointList: WCIJPoint[];
+}
+
 export interface IThemeMap {
     setTheme(theme: string): any;
     getTheme(): string;
-}
-
-/**
-  * Extent class
-  *
-  * @author Yaqiang Wang
-  */
-export class WCExtent {
-    xMin?: number;
-    xMax?: number;
-    yMin?: number;
-    yMax?: number;
-    constructor(xMin?: number, xMax?: number, yMin?: number, yMax?: number);
-    Include(bExtent: WCExtent): boolean;
-}
-
-/**
-  * Point integer, to indicate the position in grid data
-  *
-  * @author Yaqiang Wang
-  */
-export class WCIJPoint {
-    I: number;
-    J: number;
 }
 
 /**
@@ -10637,6 +12662,141 @@ export class Quadtree {
          * Clear the quadtree
          */
         clear(): void;
+}
+
+/**
+    * Cesium三维贴图对象参数
+    *
+    * @export
+    * @interface ICesiumDataTexture3DOptions
+    */
+export interface ICesiumDataTexture3DOptions {
+        /**
+            * 层次数
+            *
+            * @type {number}
+            * @memberof ICesiumDataTexture3DOptions
+            */
+        depth: number;
+        /**
+            * 执行环境
+            *
+            * @type {*}
+            * @memberof ICesiumDataTexture3DOptions
+            */
+        context: any;
+        /**
+            * 宽度
+            *
+            * @type {number}
+            * @memberof ICesiumDataTexture3DOptions
+            */
+        width: number;
+        /**
+            * 高度
+            *
+            * @type {number}
+            * @memberof ICesiumDataTexture3DOptions
+            */
+        height: number;
+        /**
+            * 数据源
+            *
+            * @type {*}
+            * @memberof ICesiumDataTexture3DOptions
+            */
+        source?: any;
+        /**
+            * 像元格式
+            *
+            * @type {*}
+            * @memberof ICesiumDataTexture3DOptions
+            */
+        pixelFormat?: any;
+        /**
+            * 像元数据类型
+            *
+            * @type {*}
+            * @memberof ICesiumDataTexture3DOptions
+            */
+        pixelDatatype?: any;
+        /**
+            * 是否预乘透明度
+            *
+            * @type {boolean}
+            * @memberof ICesiumDataTexture3DOptions
+            */
+        preMultiplyAlpha?: boolean;
+        /**
+            * 是否翻转Y轴
+            *
+            * @type {boolean}
+            * @memberof ICesiumDataTexture3DOptions
+            */
+        flipY?: boolean;
+        /**
+            * 采样方式
+            *
+            * @type {*}
+            * @memberof ICesiumDataTexture3DOptions
+            */
+        sampler?: any;
+}
+/**
+    * Cesium的三维纹理贴图
+    *
+    * @export
+    * @class CesiumDataTexture3D
+    */
+export class CesiumDataTexture3D {
+        /**
+            * 构建CesiumDataTexture3D
+            * @param {ICesiumDataTexture3DOptions} options
+            * @memberof CesiumDataTexture3D
+            */
+        constructor(options: ICesiumDataTexture3DOptions);
+        get id(): any;
+        get sampler(): any;
+        set sampler(sampler: any);
+        get pixelFormat(): any;
+        get pixelDatatype(): any;
+        get dimensions(): any;
+        get preMultiplyAlpha(): any;
+        get flipY(): any;
+        get width(): any;
+        get height(): any;
+        get sizeInBytes(): any;
+        get _target(): any;
+        copyFrom: () => void;
+        copyFromFramebuffer: () => void;
+        generateMipmap: () => void;
+        isDestroyed: () => boolean;
+        destroy: () => void;
+        static create(options: any): CesiumDataTexture3D;
+}
+
+/**
+  * Extent class
+  *
+  * @author Yaqiang Wang
+  */
+export class WCExtent {
+    xMin?: number;
+    xMax?: number;
+    yMin?: number;
+    yMax?: number;
+    constructor(xMin?: number, xMax?: number, yMin?: number, yMax?: number);
+    Include(bExtent: WCExtent): boolean;
+}
+
+/**
+  * Point integer, to indicate the position in grid data
+  *
+  * @author Yaqiang Wang
+  */
+export class WCIJPoint {
+    I: number;
+    J: number;
 }
 
     

@@ -57,6 +57,15 @@ module.exports = {
       quickearth: path.resolve(__dirname, "public/libs/qe/quickearth.js"),
     }
   },
+  externals: {
+    'cesium': {
+      root: 'Cesium',
+      commonjs: 'cesium',
+      commonjs2: 'cesium',
+      amd: 'cesium'
+    },
+    "mapbox-gl": "mapboxgl",
+  },
   plugins: [
     new CleanWebpackPlugin(),
     new HtmlWebPackPlugin({
@@ -66,7 +75,5 @@ module.exports = {
       chunksSortMode: 'none',
       inlineSource: '.(css)$'
     })
-  ],
-  externals: [
   ]
 };
