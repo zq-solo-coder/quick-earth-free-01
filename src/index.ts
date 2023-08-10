@@ -1,6 +1,7 @@
 import L from "leaflet"
 import { init, LMap, createTileLayer, predefinedImageTiles, consts, resourceService, IPixelLayerStyleOptions, GridDataGLFillMode, LGridLabelLayer, IGridDataOptions, ensureGridDataOptions, GrayImageGridDataProvider, GridDataType, LPixelLayer, IPixelLayerStyle3DOptions, CPixelLayer, CView, IConfigCreatableLayer } from "quickearth";
 
+init();
 const map = new LMap("map", { crs: L.CRS.EPSG3857, fadeAnimation: false, zoomControl: false }).setView([25.5, 116.5], 7);
 const tileLayer = createTileLayer(predefinedImageTiles.windy, { pane: consts.customPanes.topmap.name });
 map.addLayer(tileLayer);
