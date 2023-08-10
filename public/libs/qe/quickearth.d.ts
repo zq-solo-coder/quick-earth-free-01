@@ -267,7 +267,7 @@ export const consts: {
             */
         Debug: boolean;
         /**
-            * 默认的资源文件路径，使用资源管理器加载图片的时候，如果提供的不是绝对路径，则认为提供的是该目录下的相对路径
+            * 默认的资源文件路径，使用资源管理器加载图片的时候，如果提供的不是绝对路径，则认为提供的是该目录下的相对路径，默认 public
             */
         resourcePath: string;
         /**
@@ -1818,6 +1818,10 @@ export interface IFeatureStyleOptions {
             * @memberof IFeatureStyleOptions
             */
         polygon?: IPolygonStyleOptions;
+        /**
+            * 全局的透明，默认是1。由于是全图层生效，如果通过函数方式设置，被调用时不会有feature传入。
+            */
+        globalOpacity?: FeatureNumberField;
 }
 /**
     * 矢量样式
@@ -1826,6 +1830,7 @@ export interface IFeatureStyleOptions {
     * @class FeatureStyle
     */
 export class FeatureStyle extends FeatureBaseClass<IFeatureStyleOptions> {
+        static DefaultOptions: IFeatureStyleOptions;
         styleName: string;
         /**
             * 点样式
@@ -1848,6 +1853,10 @@ export class FeatureStyle extends FeatureBaseClass<IFeatureStyleOptions> {
             * @memberof FeatureStyle
             */
         polygon?: PolygonStyle;
+        /**
+            * 全局透明度，默认是1。由于是全图层生效，如果通过函数方式设置，被调用时不会有feature传入。
+            */
+        globalOpacity: FeatureNumberFunc;
         /**
             * 构建 FeatureStyle
             * @param {IFeatureStyleOptions} options 构建参数
@@ -4432,8 +4441,10 @@ export class Spectra {
         toJSON: () => string;
         /**
             * 构建Spectra颜色
-            * @param arg 构建参数
-            * 支持css
+            * @param arg 构建参数，rgb参数范围0-255，a 0-1
+            * 支持
+            * 内置颜色名称 predefinedColorNames
+            * css
             * {r:number,g:number,b:number,a?:number}
             * {red:number,green:number,blue:number,alplh?:number}
             * [255,255,255,1]
@@ -4804,6 +4815,24 @@ export class StopRules {
         fieldName: string;
         protected deserialize(): void;
         /**
+            * 根据最大最小值重新设置分段值，仅对数值类型的value有效
+            * @param min
+            * @param max
+            * @param decimal 默认1
+            * @param fromIdx 默认0
+            * @param toIdx 默认-1，表示倒数第二个（=0表示最后一个）
+            */
+        static updateStopValuesByMaxMin(stops: IStopRuleItem[], min: number, max: number, decimal?: number, fromIdx?: number, toIdx?: number): void;
+        /**
+            * 根据最大最小值重新设置分段值，仅对数值类型的value有效
+            * @param min
+            * @param max
+            * @param decimal 默认1
+            * @param fromIdx 默认0
+            * @param toIdx 默认-1，表示倒数第二个（=0表示最后一个）
+            */
+        updateValuesByMaxMin(min: number, max: number, decimal?: number, fromIdx?: number, toIdx?: number): void;
+        /**
             *
             * 根据value获取分段规则索引号
             * @memberof StopRules
@@ -4956,6 +4985,7 @@ export abstract class StyleBaseClass<T> {
             */
         getPlaneOptions(sourceValue: any, cacheFirst?: boolean, values?: any[]): T;
 }
+export const colorStopRuleItemConverter: (sr: IStopRuleItem) => IStopRuleItem;
 
 /**
     * buffer数据的type array表达集合
@@ -5498,6 +5528,16 @@ export abstract class FeatureDataProviderBase extends Evented implements IFeatur
             * @returns 当前数据访问器实例
             */
         offFeaturesUpdate(cb: () => void): IFeaturesProvider;
+        /**
+            * 获取指定字段的最大最小值
+            * @param field 字段名称
+            * @param undef 缺测值，默认是consts中的设置
+            * @param checkUndef 是否检测缺测值，默认true，如果确认数据中不会有缺测值，可以设置为false，以便加速计算
+            */
+        getMaxMin(field: string, undef?: number, checkUndef?: boolean): {
+                min: number;
+                max: number;
+        };
 }
 
 /**
@@ -5585,6 +5625,12 @@ export interface IGrayImageGridDataProviderOptions extends IGridDataProviderBase
             * 是否自带了header，这与文件格式有关，需要咨询数据文件生成方，默认为false，即纯图片
             */
         withHeader?: boolean;
+        /**
+            * 当检测到不兼容webp的旧设备（主要是ios14以前的版本）时，是否自动转换为兼容版本
+            * 默认false。当后端数据使用webp的时候建议设置为true
+            *
+            */
+        compatibleOldDevice?: boolean;
 }
 /**
     *QE自定义格点数据访问器
@@ -6777,6 +6823,9 @@ export class ResourceService extends Evented {
             * @memberof ResourceService
             */
         registerCreator: typeof ResourceService.registerCreator;
+        get allResources(): {
+                [key: string]: any;
+        };
         /**
             * 添加一个资源实例
             *
@@ -8341,7 +8390,7 @@ class ReactNativeInfo implements DetectedInfo<'react-native', 'react-native', nu
         readonly os: null;
 }
 type Browser = 'aol' | 'edge' | 'edge-ios' | 'yandexbrowser' | 'kakaotalk' | 'samsung' | 'silk' | 'miui' | 'beaker' | 'edge-chromium' | 'chrome' | 'chromium-webview' | 'phantomjs' | 'crios' | 'firefox' | 'fxios' | 'opera-mini' | 'opera' | 'ie' | 'bb10' | 'android' | 'ios' | 'safari' | 'facebook' | 'instagram' | 'ios-webview' | 'searchbot';
-type OperatingSystem = 'iOS' | 'Android OS' | 'BlackBerry OS' | 'Windows Mobile' | 'Amazon OS' | 'Windows 3.11' | 'Windows 95' | 'Windows 98' | 'Windows 2000' | 'Windows XP' | 'Windows Server 2003' | 'Windows Vista' | 'Windows 7' | 'Windows 8' | 'Windows 8.1' | 'Windows 10' | 'Windows ME' | 'Open BSD' | 'Sun OS' | 'Linux' | 'Mac OS' | 'QNX' | 'BeOS' | 'OS/2' | 'Chrome OS';
+type OperatingSystem = 'iOS' | 'Android OS' | 'BlackBerry OS' | 'Windows Mobile' | 'Amazon OS' | 'Windows 3.11' | 'Windows 95' | 'Windows 98' | 'Windows 2000' | 'Windows XP' | 'Windows Server 2003' | 'Windows Vista' | 'Windows 7' | 'Windows 8' | 'Windows 8.1' | 'Windows 10' | 'Windows 11' | 'Windows ME' | 'Open BSD' | 'Sun OS' | 'Linux' | 'Mac OS' | 'QNX' | 'BeOS' | 'OS/2' | 'Chrome OS';
 /**
     * 检测浏览器类型
     * @param userAgent 浏览器标识
@@ -8368,6 +8417,7 @@ export const isMobile: typeof isMoblie;
     */
 export function isMoblie(strict?: boolean): boolean;
 export function getProperlyWebGLVersion(): number;
+export function supportWebP(): Promise<boolean>;
 export {};
 
 /**
@@ -8907,6 +8957,7 @@ export function createRadarRangeRingGeoJSON(centerLonlat: number[], radiusArrInK
         angle: number;
         value?: string | number;
 }[], steps?: number): GeoJSON.FeatureCollection;
+export const loadScript: (url: string, id: string, globalName: string) => Promise<unknown>;
 
 /**
     * 内置的各类切片地图的key
