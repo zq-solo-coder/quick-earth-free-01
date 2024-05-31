@@ -288,8 +288,9 @@ export const consts: {
             */
         themeIndicator: string;
         /**
-            * 配置的函数标记字符，如果希望在配置文件中使用字符串表达的函数，那么可以使用&开头，如：
+            * 配置的函数标记字符，如果希望在配置文件中使用字符串表达的函数，那么可以使用此开头，如：
             *
+            * //!QuickEarth
             * &(feature)=>{return feature.properties.value;} 或者 &function()=>{}
             */
         functionIndicator: string;
@@ -335,7 +336,7 @@ export const consts: {
             */
         defaultUndef: number;
         /**
-            * 是否使用WebGL2渲染，部分图层需要开启
+            * 是否使用WebGL2渲染，部分图层需要开启。默认开启。当前三维已经不支持webgl1渲染。
             */
         useWebGL2: boolean;
         /**
@@ -1865,6 +1866,46 @@ export class FeatureStyle extends FeatureBaseClass<IFeatureStyleOptions> {
         constructor(options: IFeatureStyleOptions);
         protected _update(options: IFeatureStyleOptions, reinit: boolean): void;
 }
+/**
+    * 纯数值数组配置函数，即不依赖外部参数变化
+    */
+export type PlainNumberArrayFunc = () => number[];
+/**
+    * 纯数值数组配置项
+    */
+export type PlainNumberArrayField = number[] | PlainNumberArrayFunc | IStopRulesOptions | string;
+export function PlainNumberArrayField2PlainNumberArrayFunc(sourceField: PlainNumberArrayField): PlainNumberArrayFunc;
+export interface ICSStyleOptions extends IFeatureStyleOptions {
+        analysisValues: PlainNumberArrayField;
+        /**
+            * 是否带色斑的多边形信息，默认是，如果只要等值线可以设置为false，提高效率
+            */
+        withShaded?: boolean;
+        /**
+            * 当数据源是点的时候，用来插值的字段名称，点数据源必传
+            */
+        interpField?: string;
+        /**
+            * 当数据源是点的时候，插值后的数据信息，点数据必传
+            */
+        interpGridOptions?: IGridDataOptions;
+        /**
+            * 数据中的缺测值。
+            * 数据源为格点时，优先用数据中的缺测值，若没有则使用此处定义的值
+            * 数据源为点时，如果数据中有缺测值，则需要传入，否则计算结果可能异常
+            */
+        undef?: number;
+}
+export class CSStyle extends FeatureStyle {
+        static DefaultOptions: ICSStyleOptions;
+        constructor(options: ICSStyleOptions);
+        analysisValues: PlainNumberArrayFunc;
+        withShaded: boolean;
+        interpField: string;
+        interpGridOptions: IGridDataOptions;
+        undef: number;
+        protected _update(options: ICSStyleOptions, reinit: boolean): void;
+}
 
 /**
     * 格点数据框
@@ -2277,7 +2318,7 @@ export function gridStaticColorFieldGL2NumberArray(sourceField: GridStaticColorF
  * @return {*}  {StopRules} 格点颜色分级规则
  */
 export function gridColorFieldGL2StopRules(sourceField: GridColorFieldGL): StopRules;
-export type BitmapColorScaleFieldGL = IBitmapColorScaleFieldGLOptions | BitmapColorScaleGL;
+export type BitmapColorScaleFieldGL = IBitmapColorScaleFieldGLOptions | BitmapColorScaleGL | string;
 export function bitmapColorScaleFieldGL2BitmapColorScaleGL(sourceField: BitmapColorScaleFieldGL): BitmapColorScaleGL;
 /**
     * GL格点数据填色规则
@@ -2438,6 +2479,26 @@ export interface IPixelLayerStyle3DOptions extends IPixelLayerStyleOptions, IGri
             * 无效值的填充颜色
             */
         discardColor?: GridStaticColorFieldGL;
+        /**
+            * 是否关闭光照效果，true表示不启用，默认为true
+            */
+        flat?: boolean;
+        /**
+            * vec3,固定的漫反射颜色，会与数据的颜色混合，默认为0，即完全使用数据的颜色
+            */
+        diffuse?: GridStaticColorFieldGL;
+        /**
+            * vec3 物体本身的放射光，默认为不发射光
+            */
+        emission?: GridStaticColorFieldGL;
+        /**
+            * 镜面（高光）反射参数，[0-1]，默认为0.2，
+            */
+        specular?: number;
+        /**
+            * 光泽度，默认5.0，数值越大，高光越趋向于聚集到一点，否则越平铺
+            */
+        shininess?: number;
 }
 /**
     * 格点填色图层样式
@@ -2593,6 +2654,26 @@ export class PixelLayerStyle3D extends PixelLayerStyle {
             * 无效值的填充颜色
             */
         discardColor?: number[];
+        /**
+         * 是否关闭光照效果，true表示不启用，默认为false
+         */
+        flat?: boolean;
+        /**
+            * vec3,固定的漫反射颜色，会与数据的颜色混合，默认为0，即完全使用数据的颜色
+            */
+        diffuse?: Spectra;
+        /**
+            * vec3 物体本身的放射光，默认为不发射光
+            */
+        emission?: Spectra;
+        /**
+            * 镜面（高光）反射参数，[0-1]，默认为0，
+            */
+        specular?: number;
+        /**
+            * 光泽度，默认1.0
+            */
+        shininess?: number;
         static DefaultOptions: IPixelLayerStyle3DOptions;
         protected _update(options: IPixelLayerStyle3DOptions, reinit: boolean): void;
 }
@@ -2693,6 +2774,14 @@ export interface IWindLayerStyleOptions {
             * 粒子发射的限定区域，默认是数据区域
             */
         particleRegion?: IDataExtent;
+        /**
+            * 是否显示底层填色
+            */
+        showPixel?: boolean;
+        /**
+            * 填色样式
+            */
+        pixelOptions?: IPixelLayerStyleOptions;
 }
 export type GridNumberArrayFieldGL = number[] | number;
 /**
@@ -2825,6 +2914,8 @@ export class WindLayerStyle extends GridGLBaseStyle<IWindLayerStyleOptions> {
             * 粒子发射的限定区域，默认是数据区域
             */
         particleRegion: IDataExtent;
+        showPixel: boolean;
+        pixelOptions: IPixelLayerStyleOptions;
         /**
             * 构建风场图层
             * @param options 构造参数
@@ -3952,9 +4043,13 @@ export class GridImageStyle extends GridBaseStyle<IGridImageStyleOptions> {
     */
 export interface IGridLabelStyleOptions {
         /**
-            * 绘制间隔，默认[50,50]
+            * 绘制的最小间隔，默认[50,50]
             */
         interval?: number[];
+        /**
+         * 打点的相对位置，默认[0.5,0.5]，左上角[0,0]
+         */
+        pos?: number[];
         /**
             * 图片样式
             */
@@ -3972,6 +4067,10 @@ export class GridLabelStyle extends GridBaseStyle<IGridLabelStyleOptions> {
             * 标签间隔
             */
         interval: number[];
+        /**
+            * 打点的相对位置，默认[0.5,0.5]，左上角[0,0]，最大[1,1]
+            */
+        pos: number[];
         /**
             * 图片样式
             */
@@ -4916,9 +5015,11 @@ export class StopRules {
 /**
     * 根据请求参数字符串获取请求参数对象
     * @param paramsStringAfterQM 请求参数，如 a=b&c=d
+    * @param pSpliter 多个参数设置之间的分隔符，默认是&
+    * @param eSpliter 参数键值对之间的分隔符，默认是=
     * @returns 请求参数对象
     */
-export function getQueryParams(paramsStringAfterQM: string): {};
+export function getQueryParams(paramsStringAfterQM: string, pSpliter?: string, eSpliter?: string): {};
 /**
     * 对字段进行loader处理
     * @param field 字段。wind-color#res
@@ -5256,6 +5357,9 @@ export function getPredefinedStopRules(legendName: string, min: number, max: num
         stopRules: StopRules;
         css: string;
 }>;
+export function getPredefinedBitmapScaleSync(legendName: string, min: number, max: number, gradient: boolean): BitmapColorScaleGL & {
+        css: string;
+};
 /**
     * 根据内置的颜色获取分级色标
     * @param legendName
@@ -5633,10 +5737,10 @@ export interface IGrayImageGridDataProviderOptions extends IGridDataProviderBase
         compatibleOldDevice?: boolean;
 }
 /**
-    *QE自定义格点数据访问器
+    * 灰度图数据适配器
     *
     * @export
-    * @class QEGridDataProvider
+    * @class GrayImageGridDataProvider
     * @implements {IGridDataProvider}
     */
 export class GrayImageGridDataProvider extends GridDataProviderBase {
@@ -5723,6 +5827,14 @@ export abstract class GridDataProviderBase extends Evented implements IGridDataP
         offIntTZChanged(cb: () => void): IGridDataProvider;
         onActiveGridUpdated(cb: () => void): IGridDataProvider;
         offActiveGridUpdated(cb: () => void): IGridDataProvider;
+        /**
+            * 从数据中取值
+            * @param lon 经度
+            * @param lat 纬度
+            * @param tIdx t索引，默认当前活跃的t
+            * @param zIdx z索引，默认当前活跃的z
+            */
+        pickValue(lon: number, lat: number, tIdx?: any, zIdx?: any): number;
 }
 
 /**
@@ -5920,6 +6032,14 @@ export interface IGridDataProvider extends ITZDataProvider {
             * @memberof IGridDataProvider
             */
         offActiveGridUpdated(cb: () => void): IGridDataProvider;
+        /**
+            * 从数据中取值
+            * @param lon 经度
+            * @param lat 纬度
+            * @param tIdx t索引，默认当前活跃的t
+            * @param zIdx z索引，默认当前活跃的z
+            */
+        pickValue(lon: number, lat: number, tIdx?: any, zIdx?: any): number;
 }
 
 /**
@@ -8560,6 +8680,14 @@ export const defaultLoaderNames: {
             * 对数据进行线性变换，使用scale和offset参数进行设置，默认scaleFirst=true
             */
         transform: string;
+        /**
+            * 根据image对象或者image资源名称生成colorscale
+            */
+        cs: string;
+        /**
+            * 串联执行所有loader，将前一个的结果作为后一个的输入，类似reduce
+            */
+        all: string;
 };
 /**
     * 注册一个字段的解析器
@@ -9554,6 +9682,8 @@ export class LWindLayer extends LGLGridBaseLayer<IWindLayerStyleOptions> impleme
             * 绘制参数
             */
         protected drawOptions: WindLayerStyle;
+        onAdd(map: any): this;
+        onRemove(map: any): this;
         /**
             * 设置绘制参数
             * @param options 绘制参数
@@ -10011,8 +10141,17 @@ export abstract class LGLVectorBaseLayer extends LCanvasLayer implements IConfig
         protected supportRetina(): boolean;
 }
 
+//@ts-ignore
+import "./l.crs";
 export function gridOptions2Bounds(options: IGridDataOptions): L.LatLngBounds;
 export function createTileLayer(tileName: string, extraOptions?: L.TileLayerOptions): L.TileLayer;
+export function createCRS(numId: number, proj4Str: string, transform?: L.Transformation): any;
+/**
+  * 使用兰伯特投影时，建议对边界范围和最小缩放层级进行设定
+  * @param centerLon
+  * @returns
+  */
+export function createLambertCRS(centerLon?: number, lat1?: number, lat2?: number): any;
 
 /**
     * Cesium视图构建对象
@@ -10235,6 +10374,7 @@ export class CPixelLayer extends C2DLayer<IPixelLayerStyle3DOptions> {
             * @returns
             */
         setTargetGridOptions(options: IGridDataOptions): this;
+        setDataSource(dataSource: IGridDataProvider): this;
         protected resetCommand(resetVao?: boolean): void;
         /**
             * 系统函数，请勿框架外部调用
@@ -10382,6 +10522,7 @@ export class CGeoJSONLayer extends PrimitiveCollection implements IConfigCreatab
         protected resetCollisionObjects: () => void;
         protected redraw(): any;
         protected redrawFromDataSourceTracking: () => void;
+        protected _createStyleObjectFromStyleOptions(options: IFeatureStyle3DOptions): FeatureStyle3D;
         destroy(): void;
         update(frameState: any): void;
 }
@@ -10607,6 +10748,7 @@ export class CGeometryLayer extends C3DLayer<IGeometry3DLayerStyleOptions> {
             * @returns
             */
         setDrawOptions(options: string | IGeometry3DLayerStyleOptions | Geometry3DLayerStyle, partialUpdate?: boolean): this;
+        setDataSource(dataSource: IGridDataProvider): this;
         protected resetCommand(resetVao?: boolean): void;
         /**
             * 系统函数，请勿框架外部调用
@@ -10694,6 +10836,7 @@ export class CGroundLayer extends C2DLayer<IPixelLayerStyleOptions> {
             */
         setDrawOptions(options: string | IPixelLayerStyleOptions | PixelLayerStyle, partialUpdate?: boolean): this;
         update(frameState?: any): void;
+        setDataSource(dataSource: IGridDataProvider): this;
         protected _createStyleObjectFromStyleOptions(options: IPixelLayerStyleOptions): GridGLBaseStyle<IPixelLayerStyleOptions>;
 }
 
@@ -11221,6 +11364,7 @@ export class LGeoJSONLayer extends LCanvas2DLayer implements IConfigCreatableLay
         protected drawPolygon(ctx: CanvasRenderingContext2D, polygon: GeoJSON.Feature<GeoJSON.Polygon>, polyStyle: IPolygonStyleOptions, objs: IPointLabelScreenOptions[]): void;
         protected drawLabels(labels: IPointLabelScreenOptions[], ctx: CanvasRenderingContext2D): void;
         protected onRedraw(params: ILCanvasRedrawParams): void;
+        protected _createStyleObjectFromStyleOptions(options: IFeatureStyleOptions): FeatureStyle;
         static qeName: string;
 }
 
@@ -11237,6 +11381,9 @@ interface ILGridLabelPositionOptions {
     * 格点标签图层构件参数
     */
 export interface ILGridLabelLayerOptions extends ILCanvas2DGridBaseLayerOptions {
+        /**
+            * @deprecated 该配置已失效。当前已经可以自动调整y到正确为止
+            */
         accurateYDelta?: boolean;
 }
 /**
@@ -11259,6 +11406,8 @@ export class LGridLabelLayer extends LCanvas2DGridBaseLayer<IGridLabelStyleOptio
             * 绘制参数
             */
         drawOptions: GridLabelStyle;
+        setDataSource(dataSource: IGridDataProvider): this;
+        setDrawOptions(drawOptions: string | IGridLabelStyleOptions | GridBaseStyle<IGridLabelStyleOptions>, partialUpdate?: boolean): this;
         protected _createStyleObjectFromStyleOptions(options: IGridLabelStyleOptions): GridLabelStyle;
         protected getGridInfo(x: number, y: number): ILGridLabelPositionOptions;
         protected onRedraw(params: ILCanvasRedrawParams): void;
@@ -11305,6 +11454,7 @@ export class LPixelLayer extends LGLGridBaseLayer<IPixelLayerStyleOptions> imple
             * @returns
             */
         setDrawOptions(options: string | IPixelLayerStyleOptions | PixelLayerStyle, partialUpdate?: boolean): this;
+        setDataSource(dataSource: IGridDataProvider): this;
         protected setupGL(ctx: WebGL2RenderingContext): void;
         protected drawFill(gl: WebGLRenderingContext | WebGL2RenderingContext, params: any, planeOptions: IPixelLayerStyleOptions, framebufferInfo: FramebufferInfo): void;
         protected drawLine(gl: WebGLRenderingContext | WebGL2RenderingContext, planeOptions: IPixelLayerStyleOptions, params: any): void;
@@ -12438,6 +12588,16 @@ export class PointImageStyle3D extends StyleBaseClass<IPointImageStyle3DOptions>
         scaleMax: number;
         protected _update(options: IPointImageStyle3DOptions, reinit: boolean): void;
         protected _createCacheId(val: any): string;
+}
+export class CSStyle3D extends FeatureStyle3D {
+        static DefaultOptions: ICSStyleOptions;
+        constructor(options: ICSStyleOptions);
+        analysisValues: PlainNumberArrayFunc;
+        withShaded: boolean;
+        interpField: string;
+        interpGridOptions: IGridDataOptions;
+        undef: number;
+        protected _update(options: ICSStyleOptions, reinit: boolean): void;
 }
 
 export interface IC3DLayerOptions extends ICLayerOptions {
