@@ -2,33 +2,33 @@
  * @Author: mofangbao baoweiwei@mlogcn.com
  * @Date: 2022-09-02 11:33:40
  * @LastEditors: mofangbao baoweiwei@mlogcn.com
- * @LastEditTime: 2024-06-05 13:25:39
+ * @LastEditTime: 2024-06-05 13:27:13
  * @FilePath: \quick-earth-free\UPDATE.md
  * @Description: 这是默认设置,请设置`customMade`, 打开koroFileHeader查看配置 进行设置: https://github.com/OBKoro1/koro1FileHeader/wiki/%E9%85%8D%E7%BD%AE
 -->
 #### 20240605 V2.1.1
 add:
-- 针对少数IOS15以下的设备，支持开启webp实时转换兼容
+- CPixelLayer新增光照支持
 - 增加Micaps Diamond2类数据存储的格点风场Provider
-- 增加了```cs```和```all```loader，cs为ColorScale类型资源的laoder，all可以依次调用所有列出的loader进行顺序计算
 - 增加了所有二维图层对4326投影的支持
 - 二维矢量图层支持lcc投影
 - 增加了MDFS二进制格式的格点数据Provider
 - 增加了单独的基于追踪算法的二三维等值线和色斑图层，方便进行动画播放
-- CPixelLayer新增光照支持
-- 
+- 针对少数IOS15以下的设备，支持开启webp实时转换兼容
+- 增加了```cs```和```all```loader，cs为ColorScale类型资源的laoder，all可以依次调用所有列出的loader进行顺序计算
+
 
 update:
-- StopRules中的数值支持通过最大最小值进行更新
+- 升级Cesium版本到1.116
+- 重构LGridLableLayer，默认文字居中，支持在网格的任意位置显示
+- 动态风场的粒子数量支持动态实时更新（不删除图层情况下）
+- 动态风场支持在同一个图层下同步显示色斑图
 - OPeNDAP客户端支持Byte类型数据
 - PixelLayer支持不渲染文件头中定义的缺测值
 - Spectra颜色初始化的时候支持颜色name方式
 - 资源管理器支持一次获取所有当前资源
 - ColorScale支持从资源管理器中获取
-- 动态风场的粒子数量支持动态实时更新（不删除图层情况下）
-- 动态风场支持在同一个图层下同步显示色斑图
-- 升级Cesium版本到1.116
-- 重构LGridLableLayer，默认文字居中，支持在网格的任意位置显示
+- StopRules中的数值支持通过最大最小值进行更新
 
 fix:
 - 修复二维授权标记下创建多个map实例会卡的bug
