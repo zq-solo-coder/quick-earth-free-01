@@ -7756,13 +7756,23 @@ export interface IDAPServiceResult {
 export class DAPService extends Evented {
         baseUrl: any;
         /**
+            * 是否使用32位代替64位，以便节约内存。大部分情况下气象数据用不到64位，默认true。
+            */
+        static Float64AS32: boolean;
+        /**
             * 构建 DAPService.
             * @param {*} baseUrl 不含服务后缀的请求路径，注意大部分OPeNDAP服务并不支持跨域，需要自行代理
             * @param {string[]} [varList=[]] 请求DDS时的要素过滤列表，只请求列表中的要素头信息，请根据实际需要使用的要素，默认为空表示全请求全部头信息
             * @param {boolean} [load=false] 是否构建的时候就请求头信息
+            * @param 如果要素没有MAP信息，需要额外提供经纬度变量名称，以便获取经纬度属性，默认 {lon:"lon",lat:"lat"}
             * @memberof DAPService
             */
-        constructor(baseUrl: any, varList?: string[], load?: boolean);
+        constructor(baseUrl: any, varList?: string[], load?: boolean, dimName?: {
+                lon: string;
+                lat: string;
+                level?: string;
+                time?: string;
+        });
         get dataInfo(): any;
         loadDataInfo(forceReload?: boolean, resolveWhenLoading?: boolean): Promise<any>;
         /**
@@ -7778,15 +7788,18 @@ export class DAPService extends Evented {
             * @param filter [0:1:0] 表示只取第一个与[0]相同，[0:1:9]表示取0-9这10个,[0:2:9]表示取 0 2 4 6 8这5个
             * @returns
             */
-        loadDataByFullFilter(filter: IDAPFullFilter): Promise<any>;
+        loadDataByFullFilter(filter: IDAPFullFilter): Promise<IDODSResult & {
+                data: any[];
+        }>;
         getFullGridOptions(varName: string, includeTValues?: boolean): Promise<IGridDataOptions>;
         /**
             * 将dods结果解析为provider，如果固定了经纬度点无法解析为二维格点场
             * @param res
             * @param varName
+            * @param gridOptions 当数据变量中没有MAP的时候，需要提供gridOptions
             * @returns
             */
-        dapResultToProvider(res: IDODSResult, varName: string): IDAPServiceResult;
+        dapResultToProvider(res: IDODSResult, varName: string, gridOptions?: IGridDataOptions): Promise<IDAPServiceResult>;
         /**
             *
             * 加载数据并生成provider。
@@ -11515,6 +11528,92 @@ export class LTracingService extends TracingService<LGeoJSONLayer, ILGeoJSONLaye
             */
         constructor();
 }
+
+export interface ILVectorMapConfig {
+        name: string;
+        key: string;
+        source: IFeaturesProvider | string;
+        /**
+            * 需要为json对象
+            */
+        style: IFeatureStyleOptions | string;
+        pane: string;
+        removable: boolean;
+        provider?: "geojson" | "array";
+        lonName?: string;
+        latName?: string;
+        idName?: string;
+        hide?: boolean;
+}
+interface ISaveConfig {
+        order: number;
+        key: string;
+        pane: string;
+        name: string;
+        provider?: "geojson" | "array";
+        lonName?: string;
+        latName?: string;
+        idName?: string;
+}
+interface IZipSaveConfig {
+        backColor: string;
+        layers: ISaveConfig[];
+}
+export interface ILZipMapRestoreConfig {
+        backColor: string;
+        layers: ILVectorMapConfig[];
+}
+export class LVectorMapService {
+        constructor(map: LMap, configs?: ILVectorMapConfig[]);
+        protected layers: {
+                [key: string]: {
+                        layer: LGeoJSONLayer;
+                        config: ILVectorMapConfig;
+                        order: number;
+                };
+        };
+        protected initialStyle: {
+                [key: string]: IFeatureStyleOptions;
+        };
+        protected order: number;
+        protected defaultVectorStyle: IFeatureStyleOptions;
+        protected getStyleCopy(obj: any): IFeatureStyleOptions;
+        protected getRealKey(key: string): string;
+        addLayers(configs: ILVectorMapConfig[]): Promise<void>;
+        addLayer(config: ILVectorMapConfig): Promise<LGeoJSONLayer>;
+        getAllConfig(): ILVectorMapConfig[];
+        getLayerNames(): string[];
+        getLayerInfoByName(name: string): {
+                layer: LGeoJSONLayer;
+                config: ILVectorMapConfig;
+                order: number;
+        };
+        getLayerStyleConfig(name: string): IFeatureStyleOptions;
+        resetAllStyleToInitial(): void;
+        resetStyleToInitial(name: string): void;
+        updateLayerStyle(name: string, style: IFeatureStyleOptions): void;
+        removeLayer(name: string): void;
+        clearLayers(): void;
+        addVectorFile(file: File): Promise<ILVectorMapConfig>;
+        getConfigBlobInfo(name: string): {
+                blob: Blob;
+                type: string;
+                name: string;
+        };
+        /**
+            * 获取一个zip压缩包的buffer，该压缩包可以直接被loadFromZip方法加载，方便复用
+            * @param bgColor
+            * @returns
+            */
+        getLayerZipBlobInfo(bgColor: string): Promise<{
+                blob: Blob;
+                name: string;
+        }>;
+        loadFromConfig(configs: IZipSaveConfig, loadDataFile: (path: string) => Promise<string>, loadStyleFile: (path: string) => Promise<string>): Promise<ILZipMapRestoreConfig>;
+        loadFromUrl(url: string): Promise<ILZipMapRestoreConfig>;
+        loadFromZip(file: File): Promise<ILZipMapRestoreConfig>;
+}
+export {};
 
 /**
     * Leaflet中矢量绘制工具的渲染器，基于LGeoJSONLayer图层进行的扩展
