@@ -11479,6 +11479,42 @@ export class LPixelLayer extends LGLGridBaseLayer<IPixelLayerStyleOptions> imple
 }
 
 /**
+    * 等值线色斑图层构建参数，同时支持矢量和栅格数据源
+    */
+export interface ILCSLayerOptions extends ILGeoJSONLayerOptions {
+        /**
+            * 是否使用wasm追踪。wasm追踪等值线速度快，但是会有边框，可以通过设置mask屏蔽。
+            * 默认false
+            */
+        wasm?: boolean;
+}
+/**
+    * 等值线色斑图层。使用格点数据源，自动分析色斑和等值线，支持更新数据源
+    */
+export class LCSLayer extends LGeoJSONLayer {
+        static DefaultOptions: ILCSLayerOptions;
+        /**
+            * 构建等值线色斑标签图层
+            * @param options 构建参数
+            */
+        constructor(options?: ILCSLayerOptions);
+        /**
+            * 图层构建参数
+            */
+        layerOptions: ILCSLayerOptions;
+        /**
+            * 绘制参数
+            */
+        drawOptions: CSStyle;
+        protected originalSource: IGridDataProvider | IFeaturesProvider;
+        setDrawOptions(drawOptions: ICSStyleOptions, partialUpdate?: boolean): this;
+        setDataSource(dataSource: IGridDataProvider | IFeaturesProvider): this;
+        protected redrawFromDataSourceTracking: () => void;
+        protected _createStyleObjectFromStyleOptions(options: ICSStyleOptions): CSStyle;
+        static qeName: string;
+}
+
+/**
     * 基于数据源更新的动画服务配置参数
     *
     * @export

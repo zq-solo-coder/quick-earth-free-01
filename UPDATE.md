@@ -6,6 +6,15 @@
  * @FilePath: \quick-earth-free\UPDATE.md
  * @Description: 这是默认设置,请设置`customMade`, 打开koroFileHeader查看配置 进行设置: https://github.com/OBKoro1/koro1FileHeader/wiki/%E9%85%8D%E7%BD%AE
 -->
+#### 20250411 V2.1.2
+fix:
+- 修复CPixelLayer图层有横斑问题
+- 修复画垂直线进行剖面时出不来的问题
+- 修复当数据的yDelta为正时，剖面CSectionLayer显示颠倒的问题
+- 移动入口文件中的logger，可自行拦截设置不输出信息
+- 更新cesium包，修复叠加自定义的三维图层后，站点拾取失效问题
+
+
 #### 20240605 V2.1.1
 add:
 - CPixelLayer新增光照支持

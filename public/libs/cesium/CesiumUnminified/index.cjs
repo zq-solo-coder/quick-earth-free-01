@@ -235548,10 +235548,10 @@ function executeIdCommand(command, scene, context, passState) {
   }
 }
 function backToFront(a3, b, position) {
-  return b.boundingVolume.distanceSquaredTo(position) - a3.boundingVolume.distanceSquaredTo(position);
+  return b.boundingVolume?.distanceSquaredTo(position) - a3.boundingVolume?.distanceSquaredTo(position);
 }
 function frontToBack(a3, b, position) {
-  return a3.boundingVolume.distanceSquaredTo(position) - b.boundingVolume.distanceSquaredTo(position) + Math_default.EPSILON12;
+  return a3.boundingVolume?.distanceSquaredTo(position) - b.boundingVolume?.distanceSquaredTo(position) + Math_default.EPSILON12;
 }
 function executeTranslucentCommandsBackToFront(scene, executeFunction, passState, commands, invertClassification) {
   const context = scene.context;
@@ -247394,6 +247394,726 @@ Cesium3DTilesInspector.prototype.destroy = function() {
 };
 var Cesium3DTilesInspector_default = Cesium3DTilesInspector;
 
+// packages/widgets/Source/FullscreenButton/FullscreenButtonViewModel.js
+function FullscreenButtonViewModel(fullscreenElement, container) {
+  if (!defined_default(container)) {
+    container = document.body;
+  }
+  container = getElement_default(container);
+  const that = this;
+  const tmpIsFullscreen = knockout_default.observable(Fullscreen_default.fullscreen);
+  const tmpIsEnabled = knockout_default.observable(Fullscreen_default.enabled);
+  const ownerDocument = container.ownerDocument;
+  this.isFullscreen = void 0;
+  knockout_default.defineProperty(this, "isFullscreen", {
+    get: function() {
+      return tmpIsFullscreen();
+    }
+  });
+  this.isFullscreenEnabled = void 0;
+  knockout_default.defineProperty(this, "isFullscreenEnabled", {
+    get: function() {
+      return tmpIsEnabled();
+    },
+    set: function(value) {
+      tmpIsEnabled(value && Fullscreen_default.enabled);
+    }
+  });
+  this.tooltip = void 0;
+  knockout_default.defineProperty(this, "tooltip", function() {
+    if (!this.isFullscreenEnabled) {
+      return "Full screen unavailable";
+    }
+    return tmpIsFullscreen() ? "Exit full screen" : "Full screen";
+  });
+  this._command = createCommand_default(function() {
+    if (Fullscreen_default.fullscreen) {
+      Fullscreen_default.exitFullscreen();
+    } else {
+      Fullscreen_default.requestFullscreen(that._fullscreenElement);
+    }
+  }, knockout_default.getObservable(this, "isFullscreenEnabled"));
+  this._fullscreenElement = defaultValue_default(
+    getElement_default(fullscreenElement),
+    ownerDocument.body
+  );
+  this._callback = function() {
+    tmpIsFullscreen(Fullscreen_default.fullscreen);
+  };
+  ownerDocument.addEventListener(Fullscreen_default.changeEventName, this._callback);
+}
+Object.defineProperties(FullscreenButtonViewModel.prototype, {
+  /**
+   * Gets or sets the HTML element to place into fullscreen mode when the
+   * corresponding button is pressed.
+   * @memberof FullscreenButtonViewModel.prototype
+   *
+   * @type {Element}
+   */
+  fullscreenElement: {
+    //TODO:@exception {DeveloperError} value must be a valid HTML Element.
+    get: function() {
+      return this._fullscreenElement;
+    },
+    set: function(value) {
+      if (!(value instanceof Element)) {
+        throw new DeveloperError_default("value must be a valid Element.");
+      }
+      this._fullscreenElement = value;
+    }
+  },
+  /**
+   * Gets the Command to toggle fullscreen mode.
+   * @memberof FullscreenButtonViewModel.prototype
+   *
+   * @type {Command}
+   */
+  command: {
+    get: function() {
+      return this._command;
+    }
+  }
+});
+FullscreenButtonViewModel.prototype.isDestroyed = function() {
+  return false;
+};
+FullscreenButtonViewModel.prototype.destroy = function() {
+  document.removeEventListener(Fullscreen_default.changeEventName, this._callback);
+  destroyObject_default(this);
+};
+var FullscreenButtonViewModel_default = FullscreenButtonViewModel;
+
+// packages/widgets/Source/FullscreenButton/FullscreenButton.js
+var enterFullScreenPath = "M 83.96875 17.5625 L 83.96875 17.59375 L 76.65625 24.875 L 97.09375 24.96875 L 76.09375 45.96875 L 81.9375 51.8125 L 102.78125 30.9375 L 102.875 51.15625 L 110.15625 43.875 L 110.1875 17.59375 L 83.96875 17.5625 z M 44.125 17.59375 L 17.90625 17.625 L 17.9375 43.90625 L 25.21875 51.1875 L 25.3125 30.96875 L 46.15625 51.8125 L 52 45.96875 L 31 25 L 51.4375 24.90625 L 44.125 17.59375 z M 46.0625 76.03125 L 25.1875 96.875 L 25.09375 76.65625 L 17.8125 83.9375 L 17.8125 110.21875 L 44 110.25 L 51.3125 102.9375 L 30.90625 102.84375 L 51.875 81.875 L 46.0625 76.03125 z M 82 76.15625 L 76.15625 82 L 97.15625 103 L 76.71875 103.0625 L 84.03125 110.375 L 110.25 110.34375 L 110.21875 84.0625 L 102.9375 76.8125 L 102.84375 97 L 82 76.15625 z";
+var exitFullScreenPath = "M 104.34375 17.5625 L 83.5 38.4375 L 83.40625 18.21875 L 76.125 25.5 L 76.09375 51.78125 L 102.3125 51.8125 L 102.3125 51.78125 L 109.625 44.5 L 89.1875 44.40625 L 110.1875 23.40625 L 104.34375 17.5625 z M 23.75 17.59375 L 17.90625 23.4375 L 38.90625 44.4375 L 18.5 44.53125 L 25.78125 51.8125 L 52 51.78125 L 51.96875 25.53125 L 44.6875 18.25 L 44.625 38.46875 L 23.75 17.59375 z M 25.6875 76.03125 L 18.375 83.3125 L 38.78125 83.40625 L 17.8125 104.40625 L 23.625 110.25 L 44.5 89.375 L 44.59375 109.59375 L 51.875 102.3125 L 51.875 76.0625 L 25.6875 76.03125 z M 102.375 76.15625 L 76.15625 76.1875 L 76.1875 102.4375 L 83.46875 109.71875 L 83.5625 89.53125 L 104.40625 110.375 L 110.25 104.53125 L 89.25 83.53125 L 109.6875 83.46875 L 102.375 76.15625 z";
+function FullscreenButton(container, fullscreenElement) {
+  if (!defined_default(container)) {
+    throw new DeveloperError_default("container is required.");
+  }
+  container = getElement_default(container);
+  const viewModel = new FullscreenButtonViewModel_default(fullscreenElement, container);
+  viewModel._exitFullScreenPath = exitFullScreenPath;
+  viewModel._enterFullScreenPath = enterFullScreenPath;
+  const element = document.createElement("button");
+  element.type = "button";
+  element.className = "cesium-button cesium-fullscreenButton";
+  element.setAttribute(
+    "data-bind",
+    "attr: { title: tooltip },click: command,enable: isFullscreenEnabled,cesiumSvgPath: { path: isFullscreen ? _exitFullScreenPath : _enterFullScreenPath, width: 128, height: 128 }"
+  );
+  container.appendChild(element);
+  knockout_default.applyBindings(viewModel, element);
+  this._container = container;
+  this._viewModel = viewModel;
+  this._element = element;
+}
+Object.defineProperties(FullscreenButton.prototype, {
+  /**
+   * Gets the parent container.
+   * @memberof FullscreenButton.prototype
+   *
+   * @type {Element}
+   */
+  container: {
+    get: function() {
+      return this._container;
+    }
+  },
+  /**
+   * Gets the view model.
+   * @memberof FullscreenButton.prototype
+   *
+   * @type {FullscreenButtonViewModel}
+   */
+  viewModel: {
+    get: function() {
+      return this._viewModel;
+    }
+  }
+});
+FullscreenButton.prototype.isDestroyed = function() {
+  return false;
+};
+FullscreenButton.prototype.destroy = function() {
+  this._viewModel.destroy();
+  knockout_default.cleanNode(this._element);
+  this._container.removeChild(this._element);
+  return destroyObject_default(this);
+};
+var FullscreenButton_default = FullscreenButton;
+
+// packages/widgets/Source/Geocoder/GeocoderViewModel.js
+var DEFAULT_HEIGHT = 1e3;
+function GeocoderViewModel(options) {
+  if (!defined_default(options) || !defined_default(options.scene)) {
+    throw new DeveloperError_default("options.scene is required.");
+  }
+  if (defined_default(options.geocoderServices)) {
+    this._geocoderServices = options.geocoderServices;
+  } else {
+    this._geocoderServices = [new IonGeocoderService_default({ scene: options.scene })];
+  }
+  this._viewContainer = options.container;
+  this._scene = options.scene;
+  this._flightDuration = options.flightDuration;
+  this._searchText = "";
+  this._isSearchInProgress = false;
+  this._wasGeocodeCancelled = false;
+  this._previousCredits = [];
+  this._complete = new Event_default();
+  this._suggestions = [];
+  this._selectedSuggestion = void 0;
+  this._showSuggestions = true;
+  this._handleArrowDown = handleArrowDown;
+  this._handleArrowUp = handleArrowUp;
+  const that = this;
+  this._suggestionsVisible = knockout_default.pureComputed(function() {
+    const suggestions = knockout_default.getObservable(that, "_suggestions");
+    const suggestionsNotEmpty = suggestions().length > 0;
+    const showSuggestions = knockout_default.getObservable(that, "_showSuggestions")();
+    return suggestionsNotEmpty && showSuggestions;
+  });
+  this._searchCommand = createCommand_default(function(geocodeType) {
+    geocodeType = defaultValue_default(geocodeType, GeocodeType_default.SEARCH);
+    that._focusTextbox = false;
+    if (defined_default(that._selectedSuggestion)) {
+      that.activateSuggestion(that._selectedSuggestion);
+      return false;
+    }
+    that.hideSuggestions();
+    if (that.isSearchInProgress) {
+      cancelGeocode(that);
+    } else {
+      return geocode(that, that._geocoderServices, geocodeType);
+    }
+  });
+  this.deselectSuggestion = function() {
+    that._selectedSuggestion = void 0;
+  };
+  this.handleKeyDown = function(data, event) {
+    const downKey = event.key === "ArrowDown" || event.key === "Down" || event.keyCode === 40;
+    const upKey = event.key === "ArrowUp" || event.key === "Up" || event.keyCode === 38;
+    if (downKey || upKey) {
+      event.preventDefault();
+    }
+    return true;
+  };
+  this.handleKeyUp = function(data, event) {
+    const downKey = event.key === "ArrowDown" || event.key === "Down" || event.keyCode === 40;
+    const upKey = event.key === "ArrowUp" || event.key === "Up" || event.keyCode === 38;
+    const enterKey = event.key === "Enter" || event.keyCode === 13;
+    if (upKey) {
+      handleArrowUp(that);
+    } else if (downKey) {
+      handleArrowDown(that);
+    } else if (enterKey) {
+      that._searchCommand();
+    }
+    return true;
+  };
+  this.activateSuggestion = function(data) {
+    that.hideSuggestions();
+    that._searchText = data.displayName;
+    const destination = data.destination;
+    clearSuggestions(that);
+    that.destinationFound(that, destination);
+  };
+  this.hideSuggestions = function() {
+    that._showSuggestions = false;
+    that._selectedSuggestion = void 0;
+  };
+  this.showSuggestions = function() {
+    that._showSuggestions = true;
+  };
+  this.handleMouseover = function(data, event) {
+    if (data !== that._selectedSuggestion) {
+      that._selectedSuggestion = data;
+    }
+  };
+  this.keepExpanded = false;
+  this.autoComplete = defaultValue_default(options.autocomplete, true);
+  this.destinationFound = defaultValue_default(
+    options.destinationFound,
+    GeocoderViewModel.flyToDestination
+  );
+  this._focusTextbox = false;
+  knockout_default.track(this, [
+    "_searchText",
+    "_isSearchInProgress",
+    "keepExpanded",
+    "_suggestions",
+    "_selectedSuggestion",
+    "_showSuggestions",
+    "_focusTextbox"
+  ]);
+  const searchTextObservable = knockout_default.getObservable(this, "_searchText");
+  searchTextObservable.extend({ rateLimit: { timeout: 500 } });
+  this._suggestionSubscription = searchTextObservable.subscribe(function() {
+    GeocoderViewModel._updateSearchSuggestions(that);
+  });
+  this.isSearchInProgress = void 0;
+  knockout_default.defineProperty(this, "isSearchInProgress", {
+    get: function() {
+      return this._isSearchInProgress;
+    }
+  });
+  this.searchText = void 0;
+  knockout_default.defineProperty(this, "searchText", {
+    get: function() {
+      if (this.isSearchInProgress) {
+        return "Searching...";
+      }
+      return this._searchText;
+    },
+    set: function(value) {
+      if (typeof value !== "string") {
+        throw new DeveloperError_default("value must be a valid string.");
+      }
+      this._searchText = value;
+    }
+  });
+  this.flightDuration = void 0;
+  knockout_default.defineProperty(this, "flightDuration", {
+    get: function() {
+      return this._flightDuration;
+    },
+    set: function(value) {
+      if (defined_default(value) && value < 0) {
+        throw new DeveloperError_default("value must be positive.");
+      }
+      this._flightDuration = value;
+    }
+  });
+}
+Object.defineProperties(GeocoderViewModel.prototype, {
+  /**
+   * Gets the event triggered on flight completion.
+   * @memberof GeocoderViewModel.prototype
+   *
+   * @type {Event}
+   */
+  complete: {
+    get: function() {
+      return this._complete;
+    }
+  },
+  /**
+   * Gets the scene to control.
+   * @memberof GeocoderViewModel.prototype
+   *
+   * @type {Scene}
+   */
+  scene: {
+    get: function() {
+      return this._scene;
+    }
+  },
+  /**
+   * Gets the Command that is executed when the button is clicked.
+   * @memberof GeocoderViewModel.prototype
+   *
+   * @type {Command}
+   */
+  search: {
+    get: function() {
+      return this._searchCommand;
+    }
+  },
+  /**
+   * Gets the currently selected geocoder search suggestion
+   * @memberof GeocoderViewModel.prototype
+   *
+   * @type {object}
+   */
+  selectedSuggestion: {
+    get: function() {
+      return this._selectedSuggestion;
+    }
+  },
+  /**
+   * Gets the list of geocoder search suggestions
+   * @memberof GeocoderViewModel.prototype
+   *
+   * @type {Object[]}
+   */
+  suggestions: {
+    get: function() {
+      return this._suggestions;
+    }
+  }
+});
+GeocoderViewModel.prototype.destroy = function() {
+  this._suggestionSubscription.dispose();
+};
+function handleArrowUp(viewModel) {
+  if (viewModel._suggestions.length === 0) {
+    return;
+  }
+  const currentIndex = viewModel._suggestions.indexOf(
+    viewModel._selectedSuggestion
+  );
+  if (currentIndex === -1 || currentIndex === 0) {
+    viewModel._selectedSuggestion = void 0;
+    return;
+  }
+  const next = currentIndex - 1;
+  viewModel._selectedSuggestion = viewModel._suggestions[next];
+  GeocoderViewModel._adjustSuggestionsScroll(viewModel, next);
+}
+function handleArrowDown(viewModel) {
+  if (viewModel._suggestions.length === 0) {
+    return;
+  }
+  const numberOfSuggestions = viewModel._suggestions.length;
+  const currentIndex = viewModel._suggestions.indexOf(
+    viewModel._selectedSuggestion
+  );
+  const next = (currentIndex + 1) % numberOfSuggestions;
+  viewModel._selectedSuggestion = viewModel._suggestions[next];
+  GeocoderViewModel._adjustSuggestionsScroll(viewModel, next);
+}
+function computeFlyToLocationForCartographic(cartographic2, terrainProvider) {
+  const availability = defined_default(terrainProvider) ? terrainProvider.availability : void 0;
+  if (!defined_default(availability)) {
+    cartographic2.height += DEFAULT_HEIGHT;
+    return Promise.resolve(cartographic2);
+  }
+  return sampleTerrainMostDetailed_default(terrainProvider, [cartographic2]).then(
+    function(positionOnTerrain) {
+      cartographic2 = positionOnTerrain[0];
+      cartographic2.height += DEFAULT_HEIGHT;
+      return cartographic2;
+    }
+  );
+}
+function flyToDestination(viewModel, destination) {
+  const scene = viewModel._scene;
+  const mapProjection = scene.mapProjection;
+  const ellipsoid = mapProjection.ellipsoid;
+  const camera = scene.camera;
+  const terrainProvider = scene.terrainProvider;
+  let finalDestination = destination;
+  let promise;
+  if (destination instanceof Rectangle_default) {
+    if (Math_default.equalsEpsilon(
+      destination.south,
+      destination.north,
+      Math_default.EPSILON7
+    ) && Math_default.equalsEpsilon(
+      destination.east,
+      destination.west,
+      Math_default.EPSILON7
+    )) {
+      destination = Rectangle_default.center(destination);
+    } else {
+      promise = computeFlyToLocationForRectangle_default(destination, scene);
+    }
+  } else {
+    destination = ellipsoid.cartesianToCartographic(destination);
+  }
+  if (!defined_default(promise)) {
+    promise = computeFlyToLocationForCartographic(destination, terrainProvider);
+  }
+  return promise.then(function(result) {
+    finalDestination = ellipsoid.cartographicToCartesian(result);
+  }).finally(function() {
+    camera.flyTo({
+      destination: finalDestination,
+      complete: function() {
+        viewModel._complete.raiseEvent();
+      },
+      duration: viewModel._flightDuration,
+      endTransform: Matrix4_default.IDENTITY
+    });
+  });
+}
+async function attemptGeocode(geocoderService, query, geocodeType) {
+  try {
+    const result = await geocoderService.geocode(query, geocodeType);
+    return {
+      state: "fulfilled",
+      value: result,
+      credits: geocoderService.credit
+    };
+  } catch (error) {
+    return { state: "rejected", reason: error };
+  }
+}
+async function geocode(viewModel, geocoderServices, geocodeType) {
+  const query = viewModel._searchText;
+  if (hasOnlyWhitespace(query)) {
+    viewModel.showSuggestions();
+    return;
+  }
+  viewModel._isSearchInProgress = true;
+  viewModel._wasGeocodeCancelled = false;
+  let i;
+  let result;
+  for (i = 0; i < geocoderServices.length; i++) {
+    if (viewModel._wasGeocodeCancelled) {
+      return;
+    }
+    result = await attemptGeocode(geocoderServices[i], query, geocodeType);
+    if (defined_default(result) && result.state === "fulfilled" && result.value.length > 0) {
+      break;
+    }
+  }
+  if (viewModel._wasGeocodeCancelled) {
+    return;
+  }
+  viewModel._isSearchInProgress = false;
+  clearCredits(viewModel);
+  const geocoderResults = result.value;
+  if (result.state === "fulfilled" && defined_default(geocoderResults) && geocoderResults.length > 0) {
+    viewModel._searchText = geocoderResults[0].displayName;
+    viewModel.destinationFound(viewModel, geocoderResults[0].destination);
+    const credits = updateCredits2(
+      viewModel,
+      GeocoderService_default.getCreditsFromResult(geocoderResults[0])
+    );
+    if (!defined_default(credits)) {
+      updateCredit(viewModel, geocoderServices[i].credit);
+    }
+    return;
+  }
+  viewModel._searchText = `${query} (not found)`;
+}
+function updateCredit(viewModel, credit) {
+  if (defined_default(credit) && !viewModel._scene.isDestroyed() && !viewModel._scene.frameState.creditDisplay.isDestroyed()) {
+    viewModel._scene.frameState.creditDisplay.addStaticCredit(credit);
+    viewModel._previousCredits.push(credit);
+  }
+}
+function updateCredits2(viewModel, credits) {
+  if (defined_default(credits)) {
+    credits.forEach((credit) => updateCredit(viewModel, credit));
+  }
+  return credits;
+}
+function clearCredits(viewModel) {
+  if (!viewModel._scene.isDestroyed() && !viewModel._scene.frameState.creditDisplay.isDestroyed()) {
+    viewModel._previousCredits.forEach((credit) => {
+      viewModel._scene.frameState.creditDisplay.removeStaticCredit(credit);
+    });
+  }
+  viewModel._previousCredits.length = 0;
+}
+function adjustSuggestionsScroll(viewModel, focusedItemIndex) {
+  const container = getElement_default(viewModel._viewContainer);
+  const searchResults = container.getElementsByClassName("search-results")[0];
+  const listItems = container.getElementsByTagName("li");
+  const element = listItems[focusedItemIndex];
+  if (focusedItemIndex === 0) {
+    searchResults.scrollTop = 0;
+    return;
+  }
+  const offsetTop = element.offsetTop;
+  if (offsetTop + element.clientHeight > searchResults.clientHeight) {
+    searchResults.scrollTop = offsetTop + element.clientHeight;
+  } else if (offsetTop < searchResults.scrollTop) {
+    searchResults.scrollTop = offsetTop;
+  }
+}
+function cancelGeocode(viewModel) {
+  if (viewModel._isSearchInProgress) {
+    viewModel._isSearchInProgress = false;
+    viewModel._wasGeocodeCancelled = true;
+  }
+}
+function hasOnlyWhitespace(string) {
+  return /^\s*$/.test(string);
+}
+function clearSuggestions(viewModel) {
+  knockout_default.getObservable(viewModel, "_suggestions").removeAll();
+}
+async function updateSearchSuggestions(viewModel) {
+  if (!viewModel.autoComplete) {
+    return;
+  }
+  const query = viewModel._searchText;
+  clearSuggestions(viewModel);
+  clearCredits(viewModel);
+  if (hasOnlyWhitespace(query)) {
+    return;
+  }
+  for (const service of viewModel._geocoderServices) {
+    const newResults = await service.geocode(query, GeocodeType_default.AUTOCOMPLETE);
+    viewModel._suggestions = viewModel._suggestions.concat(newResults);
+    if (newResults.length > 0) {
+      let useDefaultCredit = true;
+      newResults.forEach((result) => {
+        const credits = GeocoderService_default.getCreditsFromResult(result);
+        useDefaultCredit = useDefaultCredit && !defined_default(credits);
+        updateCredits2(viewModel, credits);
+      });
+      if (useDefaultCredit) {
+        updateCredit(viewModel, service.credit);
+      }
+    }
+    if (viewModel._suggestions.length >= 5) {
+      return;
+    }
+  }
+}
+GeocoderViewModel.flyToDestination = flyToDestination;
+GeocoderViewModel._updateSearchSuggestions = updateSearchSuggestions;
+GeocoderViewModel._adjustSuggestionsScroll = adjustSuggestionsScroll;
+GeocoderViewModel.prototype.isDestroyed = function() {
+  return false;
+};
+GeocoderViewModel.prototype.destroy = function() {
+  clearCredits(this);
+  return destroyObject_default(this);
+};
+var GeocoderViewModel_default = GeocoderViewModel;
+
+// packages/widgets/Source/Geocoder/Geocoder.js
+var startSearchPath = "M29.772,26.433l-7.126-7.126c0.96-1.583,1.523-3.435,1.524-5.421C24.169,8.093,19.478,3.401,13.688,3.399C7.897,3.401,3.204,8.093,3.204,13.885c0,5.789,4.693,10.481,10.484,10.481c1.987,0,3.839-0.563,5.422-1.523l7.128,7.127L29.772,26.433zM7.203,13.885c0.006-3.582,2.903-6.478,6.484-6.486c3.579,0.008,6.478,2.904,6.484,6.486c-0.007,3.58-2.905,6.476-6.484,6.484C10.106,20.361,7.209,17.465,7.203,13.885z";
+var stopSearchPath = "M24.778,21.419 19.276,15.917 24.777,10.415 21.949,7.585 16.447,13.087 10.945,7.585 8.117,10.415 13.618,15.917 8.116,21.419 10.946,24.248 16.447,18.746 21.948,24.248z";
+function Geocoder(options) {
+  if (!defined_default(options) || !defined_default(options.container)) {
+    throw new DeveloperError_default("options.container is required.");
+  }
+  if (!defined_default(options.scene)) {
+    throw new DeveloperError_default("options.scene is required.");
+  }
+  const container = getElement_default(options.container);
+  const viewModel = new GeocoderViewModel_default(options);
+  viewModel._startSearchPath = startSearchPath;
+  viewModel._stopSearchPath = stopSearchPath;
+  const form = document.createElement("form");
+  form.setAttribute("data-bind", "submit: search");
+  const textBox = document.createElement("input");
+  textBox.type = "search";
+  textBox.className = "cesium-geocoder-input";
+  textBox.setAttribute("placeholder", "Enter an address or landmark...");
+  textBox.setAttribute(
+    "data-bind",
+    'textInput: searchText,disable: isSearchInProgress,event: { keyup: handleKeyUp, keydown: handleKeyDown, mouseover: deselectSuggestion },css: { "cesium-geocoder-input-wide" : keepExpanded || searchText.length > 0 },hasFocus: _focusTextbox'
+  );
+  this._onTextBoxFocus = function() {
+    setTimeout(function() {
+      textBox.select();
+    }, 0);
+  };
+  textBox.addEventListener("focus", this._onTextBoxFocus, false);
+  form.appendChild(textBox);
+  this._textBox = textBox;
+  const searchButton = document.createElement("span");
+  searchButton.className = "cesium-geocoder-searchButton";
+  searchButton.setAttribute(
+    "data-bind",
+    "click: search,cesiumSvgPath: { path: isSearchInProgress ? _stopSearchPath : _startSearchPath, width: 32, height: 32 }"
+  );
+  form.appendChild(searchButton);
+  container.appendChild(form);
+  const searchSuggestionsContainer = document.createElement("div");
+  searchSuggestionsContainer.className = "search-results";
+  searchSuggestionsContainer.setAttribute(
+    "data-bind",
+    "visible: _suggestionsVisible"
+  );
+  const suggestionsList = document.createElement("ul");
+  suggestionsList.setAttribute("data-bind", "foreach: _suggestions");
+  const suggestions = document.createElement("li");
+  suggestionsList.appendChild(suggestions);
+  suggestions.setAttribute(
+    "data-bind",
+    "text: $data.displayName, click: $parent.activateSuggestion, event: { mouseover: $parent.handleMouseover}, css: { active: $data === $parent._selectedSuggestion }"
+  );
+  searchSuggestionsContainer.appendChild(suggestionsList);
+  container.appendChild(searchSuggestionsContainer);
+  knockout_default.applyBindings(viewModel, form);
+  knockout_default.applyBindings(viewModel, searchSuggestionsContainer);
+  this._container = container;
+  this._searchSuggestionsContainer = searchSuggestionsContainer;
+  this._viewModel = viewModel;
+  this._form = form;
+  this._onInputBegin = function(e) {
+    let target = e.target;
+    if (typeof e.composedPath === "function") {
+      target = e.composedPath()[0];
+    }
+    if (!container.contains(target)) {
+      viewModel._focusTextbox = false;
+      viewModel.hideSuggestions();
+    }
+  };
+  this._onInputEnd = function(e) {
+    viewModel._focusTextbox = true;
+    viewModel.showSuggestions();
+  };
+  if (FeatureDetection_default.supportsPointerEvents()) {
+    document.addEventListener("pointerdown", this._onInputBegin, true);
+    container.addEventListener("pointerup", this._onInputEnd, true);
+    container.addEventListener("pointercancel", this._onInputEnd, true);
+  } else {
+    document.addEventListener("mousedown", this._onInputBegin, true);
+    container.addEventListener("mouseup", this._onInputEnd, true);
+    document.addEventListener("touchstart", this._onInputBegin, true);
+    container.addEventListener("touchend", this._onInputEnd, true);
+    container.addEventListener("touchcancel", this._onInputEnd, true);
+  }
+}
+Object.defineProperties(Geocoder.prototype, {
+  /**
+   * Gets the parent container.
+   * @memberof Geocoder.prototype
+   *
+   * @type {Element}
+   */
+  container: {
+    get: function() {
+      return this._container;
+    }
+  },
+  /**
+   * Gets the parent container.
+   * @memberof Geocoder.prototype
+   *
+   * @type {Element}
+   */
+  searchSuggestionsContainer: {
+    get: function() {
+      return this._searchSuggestionsContainer;
+    }
+  },
+  /**
+   * Gets the view model.
+   * @memberof Geocoder.prototype
+   *
+   * @type {GeocoderViewModel}
+   */
+  viewModel: {
+    get: function() {
+      return this._viewModel;
+    }
+  }
+});
+Geocoder.prototype.isDestroyed = function() {
+  return false;
+};
+Geocoder.prototype.destroy = function() {
+  const container = this._container;
+  if (FeatureDetection_default.supportsPointerEvents()) {
+    document.removeEventListener("pointerdown", this._onInputBegin, true);
+    container.removeEventListener("pointerup", this._onInputEnd, true);
+  } else {
+    document.removeEventListener("mousedown", this._onInputBegin, true);
+    container.removeEventListener("mouseup", this._onInputEnd, true);
+    document.removeEventListener("touchstart", this._onInputBegin, true);
+    container.removeEventListener("touchend", this._onInputEnd, true);
+  }
+  this._viewModel.destroy();
+  knockout_default.cleanNode(this._form);
+  knockout_default.cleanNode(this._searchSuggestionsContainer);
+  container.removeChild(this._form);
+  container.removeChild(this._searchSuggestionsContainer);
+  this._textBox.removeEventListener("focus", this._onTextBoxFocus, false);
+  return destroyObject_default(this);
+};
+var Geocoder_default = Geocoder;
+
 // packages/widgets/Source/CesiumInspector/CesiumInspectorViewModel.js
 function frustumStatisticsToString(statistics2) {
   let str;
@@ -248326,726 +249046,6 @@ CesiumInspector.prototype.destroy = function() {
   return destroyObject_default(this);
 };
 var CesiumInspector_default = CesiumInspector;
-
-// packages/widgets/Source/FullscreenButton/FullscreenButtonViewModel.js
-function FullscreenButtonViewModel(fullscreenElement, container) {
-  if (!defined_default(container)) {
-    container = document.body;
-  }
-  container = getElement_default(container);
-  const that = this;
-  const tmpIsFullscreen = knockout_default.observable(Fullscreen_default.fullscreen);
-  const tmpIsEnabled = knockout_default.observable(Fullscreen_default.enabled);
-  const ownerDocument = container.ownerDocument;
-  this.isFullscreen = void 0;
-  knockout_default.defineProperty(this, "isFullscreen", {
-    get: function() {
-      return tmpIsFullscreen();
-    }
-  });
-  this.isFullscreenEnabled = void 0;
-  knockout_default.defineProperty(this, "isFullscreenEnabled", {
-    get: function() {
-      return tmpIsEnabled();
-    },
-    set: function(value) {
-      tmpIsEnabled(value && Fullscreen_default.enabled);
-    }
-  });
-  this.tooltip = void 0;
-  knockout_default.defineProperty(this, "tooltip", function() {
-    if (!this.isFullscreenEnabled) {
-      return "Full screen unavailable";
-    }
-    return tmpIsFullscreen() ? "Exit full screen" : "Full screen";
-  });
-  this._command = createCommand_default(function() {
-    if (Fullscreen_default.fullscreen) {
-      Fullscreen_default.exitFullscreen();
-    } else {
-      Fullscreen_default.requestFullscreen(that._fullscreenElement);
-    }
-  }, knockout_default.getObservable(this, "isFullscreenEnabled"));
-  this._fullscreenElement = defaultValue_default(
-    getElement_default(fullscreenElement),
-    ownerDocument.body
-  );
-  this._callback = function() {
-    tmpIsFullscreen(Fullscreen_default.fullscreen);
-  };
-  ownerDocument.addEventListener(Fullscreen_default.changeEventName, this._callback);
-}
-Object.defineProperties(FullscreenButtonViewModel.prototype, {
-  /**
-   * Gets or sets the HTML element to place into fullscreen mode when the
-   * corresponding button is pressed.
-   * @memberof FullscreenButtonViewModel.prototype
-   *
-   * @type {Element}
-   */
-  fullscreenElement: {
-    //TODO:@exception {DeveloperError} value must be a valid HTML Element.
-    get: function() {
-      return this._fullscreenElement;
-    },
-    set: function(value) {
-      if (!(value instanceof Element)) {
-        throw new DeveloperError_default("value must be a valid Element.");
-      }
-      this._fullscreenElement = value;
-    }
-  },
-  /**
-   * Gets the Command to toggle fullscreen mode.
-   * @memberof FullscreenButtonViewModel.prototype
-   *
-   * @type {Command}
-   */
-  command: {
-    get: function() {
-      return this._command;
-    }
-  }
-});
-FullscreenButtonViewModel.prototype.isDestroyed = function() {
-  return false;
-};
-FullscreenButtonViewModel.prototype.destroy = function() {
-  document.removeEventListener(Fullscreen_default.changeEventName, this._callback);
-  destroyObject_default(this);
-};
-var FullscreenButtonViewModel_default = FullscreenButtonViewModel;
-
-// packages/widgets/Source/FullscreenButton/FullscreenButton.js
-var enterFullScreenPath = "M 83.96875 17.5625 L 83.96875 17.59375 L 76.65625 24.875 L 97.09375 24.96875 L 76.09375 45.96875 L 81.9375 51.8125 L 102.78125 30.9375 L 102.875 51.15625 L 110.15625 43.875 L 110.1875 17.59375 L 83.96875 17.5625 z M 44.125 17.59375 L 17.90625 17.625 L 17.9375 43.90625 L 25.21875 51.1875 L 25.3125 30.96875 L 46.15625 51.8125 L 52 45.96875 L 31 25 L 51.4375 24.90625 L 44.125 17.59375 z M 46.0625 76.03125 L 25.1875 96.875 L 25.09375 76.65625 L 17.8125 83.9375 L 17.8125 110.21875 L 44 110.25 L 51.3125 102.9375 L 30.90625 102.84375 L 51.875 81.875 L 46.0625 76.03125 z M 82 76.15625 L 76.15625 82 L 97.15625 103 L 76.71875 103.0625 L 84.03125 110.375 L 110.25 110.34375 L 110.21875 84.0625 L 102.9375 76.8125 L 102.84375 97 L 82 76.15625 z";
-var exitFullScreenPath = "M 104.34375 17.5625 L 83.5 38.4375 L 83.40625 18.21875 L 76.125 25.5 L 76.09375 51.78125 L 102.3125 51.8125 L 102.3125 51.78125 L 109.625 44.5 L 89.1875 44.40625 L 110.1875 23.40625 L 104.34375 17.5625 z M 23.75 17.59375 L 17.90625 23.4375 L 38.90625 44.4375 L 18.5 44.53125 L 25.78125 51.8125 L 52 51.78125 L 51.96875 25.53125 L 44.6875 18.25 L 44.625 38.46875 L 23.75 17.59375 z M 25.6875 76.03125 L 18.375 83.3125 L 38.78125 83.40625 L 17.8125 104.40625 L 23.625 110.25 L 44.5 89.375 L 44.59375 109.59375 L 51.875 102.3125 L 51.875 76.0625 L 25.6875 76.03125 z M 102.375 76.15625 L 76.15625 76.1875 L 76.1875 102.4375 L 83.46875 109.71875 L 83.5625 89.53125 L 104.40625 110.375 L 110.25 104.53125 L 89.25 83.53125 L 109.6875 83.46875 L 102.375 76.15625 z";
-function FullscreenButton(container, fullscreenElement) {
-  if (!defined_default(container)) {
-    throw new DeveloperError_default("container is required.");
-  }
-  container = getElement_default(container);
-  const viewModel = new FullscreenButtonViewModel_default(fullscreenElement, container);
-  viewModel._exitFullScreenPath = exitFullScreenPath;
-  viewModel._enterFullScreenPath = enterFullScreenPath;
-  const element = document.createElement("button");
-  element.type = "button";
-  element.className = "cesium-button cesium-fullscreenButton";
-  element.setAttribute(
-    "data-bind",
-    "attr: { title: tooltip },click: command,enable: isFullscreenEnabled,cesiumSvgPath: { path: isFullscreen ? _exitFullScreenPath : _enterFullScreenPath, width: 128, height: 128 }"
-  );
-  container.appendChild(element);
-  knockout_default.applyBindings(viewModel, element);
-  this._container = container;
-  this._viewModel = viewModel;
-  this._element = element;
-}
-Object.defineProperties(FullscreenButton.prototype, {
-  /**
-   * Gets the parent container.
-   * @memberof FullscreenButton.prototype
-   *
-   * @type {Element}
-   */
-  container: {
-    get: function() {
-      return this._container;
-    }
-  },
-  /**
-   * Gets the view model.
-   * @memberof FullscreenButton.prototype
-   *
-   * @type {FullscreenButtonViewModel}
-   */
-  viewModel: {
-    get: function() {
-      return this._viewModel;
-    }
-  }
-});
-FullscreenButton.prototype.isDestroyed = function() {
-  return false;
-};
-FullscreenButton.prototype.destroy = function() {
-  this._viewModel.destroy();
-  knockout_default.cleanNode(this._element);
-  this._container.removeChild(this._element);
-  return destroyObject_default(this);
-};
-var FullscreenButton_default = FullscreenButton;
-
-// packages/widgets/Source/Geocoder/GeocoderViewModel.js
-var DEFAULT_HEIGHT = 1e3;
-function GeocoderViewModel(options) {
-  if (!defined_default(options) || !defined_default(options.scene)) {
-    throw new DeveloperError_default("options.scene is required.");
-  }
-  if (defined_default(options.geocoderServices)) {
-    this._geocoderServices = options.geocoderServices;
-  } else {
-    this._geocoderServices = [new IonGeocoderService_default({ scene: options.scene })];
-  }
-  this._viewContainer = options.container;
-  this._scene = options.scene;
-  this._flightDuration = options.flightDuration;
-  this._searchText = "";
-  this._isSearchInProgress = false;
-  this._wasGeocodeCancelled = false;
-  this._previousCredits = [];
-  this._complete = new Event_default();
-  this._suggestions = [];
-  this._selectedSuggestion = void 0;
-  this._showSuggestions = true;
-  this._handleArrowDown = handleArrowDown;
-  this._handleArrowUp = handleArrowUp;
-  const that = this;
-  this._suggestionsVisible = knockout_default.pureComputed(function() {
-    const suggestions = knockout_default.getObservable(that, "_suggestions");
-    const suggestionsNotEmpty = suggestions().length > 0;
-    const showSuggestions = knockout_default.getObservable(that, "_showSuggestions")();
-    return suggestionsNotEmpty && showSuggestions;
-  });
-  this._searchCommand = createCommand_default(function(geocodeType) {
-    geocodeType = defaultValue_default(geocodeType, GeocodeType_default.SEARCH);
-    that._focusTextbox = false;
-    if (defined_default(that._selectedSuggestion)) {
-      that.activateSuggestion(that._selectedSuggestion);
-      return false;
-    }
-    that.hideSuggestions();
-    if (that.isSearchInProgress) {
-      cancelGeocode(that);
-    } else {
-      return geocode(that, that._geocoderServices, geocodeType);
-    }
-  });
-  this.deselectSuggestion = function() {
-    that._selectedSuggestion = void 0;
-  };
-  this.handleKeyDown = function(data, event) {
-    const downKey = event.key === "ArrowDown" || event.key === "Down" || event.keyCode === 40;
-    const upKey = event.key === "ArrowUp" || event.key === "Up" || event.keyCode === 38;
-    if (downKey || upKey) {
-      event.preventDefault();
-    }
-    return true;
-  };
-  this.handleKeyUp = function(data, event) {
-    const downKey = event.key === "ArrowDown" || event.key === "Down" || event.keyCode === 40;
-    const upKey = event.key === "ArrowUp" || event.key === "Up" || event.keyCode === 38;
-    const enterKey = event.key === "Enter" || event.keyCode === 13;
-    if (upKey) {
-      handleArrowUp(that);
-    } else if (downKey) {
-      handleArrowDown(that);
-    } else if (enterKey) {
-      that._searchCommand();
-    }
-    return true;
-  };
-  this.activateSuggestion = function(data) {
-    that.hideSuggestions();
-    that._searchText = data.displayName;
-    const destination = data.destination;
-    clearSuggestions(that);
-    that.destinationFound(that, destination);
-  };
-  this.hideSuggestions = function() {
-    that._showSuggestions = false;
-    that._selectedSuggestion = void 0;
-  };
-  this.showSuggestions = function() {
-    that._showSuggestions = true;
-  };
-  this.handleMouseover = function(data, event) {
-    if (data !== that._selectedSuggestion) {
-      that._selectedSuggestion = data;
-    }
-  };
-  this.keepExpanded = false;
-  this.autoComplete = defaultValue_default(options.autocomplete, true);
-  this.destinationFound = defaultValue_default(
-    options.destinationFound,
-    GeocoderViewModel.flyToDestination
-  );
-  this._focusTextbox = false;
-  knockout_default.track(this, [
-    "_searchText",
-    "_isSearchInProgress",
-    "keepExpanded",
-    "_suggestions",
-    "_selectedSuggestion",
-    "_showSuggestions",
-    "_focusTextbox"
-  ]);
-  const searchTextObservable = knockout_default.getObservable(this, "_searchText");
-  searchTextObservable.extend({ rateLimit: { timeout: 500 } });
-  this._suggestionSubscription = searchTextObservable.subscribe(function() {
-    GeocoderViewModel._updateSearchSuggestions(that);
-  });
-  this.isSearchInProgress = void 0;
-  knockout_default.defineProperty(this, "isSearchInProgress", {
-    get: function() {
-      return this._isSearchInProgress;
-    }
-  });
-  this.searchText = void 0;
-  knockout_default.defineProperty(this, "searchText", {
-    get: function() {
-      if (this.isSearchInProgress) {
-        return "Searching...";
-      }
-      return this._searchText;
-    },
-    set: function(value) {
-      if (typeof value !== "string") {
-        throw new DeveloperError_default("value must be a valid string.");
-      }
-      this._searchText = value;
-    }
-  });
-  this.flightDuration = void 0;
-  knockout_default.defineProperty(this, "flightDuration", {
-    get: function() {
-      return this._flightDuration;
-    },
-    set: function(value) {
-      if (defined_default(value) && value < 0) {
-        throw new DeveloperError_default("value must be positive.");
-      }
-      this._flightDuration = value;
-    }
-  });
-}
-Object.defineProperties(GeocoderViewModel.prototype, {
-  /**
-   * Gets the event triggered on flight completion.
-   * @memberof GeocoderViewModel.prototype
-   *
-   * @type {Event}
-   */
-  complete: {
-    get: function() {
-      return this._complete;
-    }
-  },
-  /**
-   * Gets the scene to control.
-   * @memberof GeocoderViewModel.prototype
-   *
-   * @type {Scene}
-   */
-  scene: {
-    get: function() {
-      return this._scene;
-    }
-  },
-  /**
-   * Gets the Command that is executed when the button is clicked.
-   * @memberof GeocoderViewModel.prototype
-   *
-   * @type {Command}
-   */
-  search: {
-    get: function() {
-      return this._searchCommand;
-    }
-  },
-  /**
-   * Gets the currently selected geocoder search suggestion
-   * @memberof GeocoderViewModel.prototype
-   *
-   * @type {object}
-   */
-  selectedSuggestion: {
-    get: function() {
-      return this._selectedSuggestion;
-    }
-  },
-  /**
-   * Gets the list of geocoder search suggestions
-   * @memberof GeocoderViewModel.prototype
-   *
-   * @type {Object[]}
-   */
-  suggestions: {
-    get: function() {
-      return this._suggestions;
-    }
-  }
-});
-GeocoderViewModel.prototype.destroy = function() {
-  this._suggestionSubscription.dispose();
-};
-function handleArrowUp(viewModel) {
-  if (viewModel._suggestions.length === 0) {
-    return;
-  }
-  const currentIndex = viewModel._suggestions.indexOf(
-    viewModel._selectedSuggestion
-  );
-  if (currentIndex === -1 || currentIndex === 0) {
-    viewModel._selectedSuggestion = void 0;
-    return;
-  }
-  const next = currentIndex - 1;
-  viewModel._selectedSuggestion = viewModel._suggestions[next];
-  GeocoderViewModel._adjustSuggestionsScroll(viewModel, next);
-}
-function handleArrowDown(viewModel) {
-  if (viewModel._suggestions.length === 0) {
-    return;
-  }
-  const numberOfSuggestions = viewModel._suggestions.length;
-  const currentIndex = viewModel._suggestions.indexOf(
-    viewModel._selectedSuggestion
-  );
-  const next = (currentIndex + 1) % numberOfSuggestions;
-  viewModel._selectedSuggestion = viewModel._suggestions[next];
-  GeocoderViewModel._adjustSuggestionsScroll(viewModel, next);
-}
-function computeFlyToLocationForCartographic(cartographic2, terrainProvider) {
-  const availability = defined_default(terrainProvider) ? terrainProvider.availability : void 0;
-  if (!defined_default(availability)) {
-    cartographic2.height += DEFAULT_HEIGHT;
-    return Promise.resolve(cartographic2);
-  }
-  return sampleTerrainMostDetailed_default(terrainProvider, [cartographic2]).then(
-    function(positionOnTerrain) {
-      cartographic2 = positionOnTerrain[0];
-      cartographic2.height += DEFAULT_HEIGHT;
-      return cartographic2;
-    }
-  );
-}
-function flyToDestination(viewModel, destination) {
-  const scene = viewModel._scene;
-  const mapProjection = scene.mapProjection;
-  const ellipsoid = mapProjection.ellipsoid;
-  const camera = scene.camera;
-  const terrainProvider = scene.terrainProvider;
-  let finalDestination = destination;
-  let promise;
-  if (destination instanceof Rectangle_default) {
-    if (Math_default.equalsEpsilon(
-      destination.south,
-      destination.north,
-      Math_default.EPSILON7
-    ) && Math_default.equalsEpsilon(
-      destination.east,
-      destination.west,
-      Math_default.EPSILON7
-    )) {
-      destination = Rectangle_default.center(destination);
-    } else {
-      promise = computeFlyToLocationForRectangle_default(destination, scene);
-    }
-  } else {
-    destination = ellipsoid.cartesianToCartographic(destination);
-  }
-  if (!defined_default(promise)) {
-    promise = computeFlyToLocationForCartographic(destination, terrainProvider);
-  }
-  return promise.then(function(result) {
-    finalDestination = ellipsoid.cartographicToCartesian(result);
-  }).finally(function() {
-    camera.flyTo({
-      destination: finalDestination,
-      complete: function() {
-        viewModel._complete.raiseEvent();
-      },
-      duration: viewModel._flightDuration,
-      endTransform: Matrix4_default.IDENTITY
-    });
-  });
-}
-async function attemptGeocode(geocoderService, query, geocodeType) {
-  try {
-    const result = await geocoderService.geocode(query, geocodeType);
-    return {
-      state: "fulfilled",
-      value: result,
-      credits: geocoderService.credit
-    };
-  } catch (error) {
-    return { state: "rejected", reason: error };
-  }
-}
-async function geocode(viewModel, geocoderServices, geocodeType) {
-  const query = viewModel._searchText;
-  if (hasOnlyWhitespace(query)) {
-    viewModel.showSuggestions();
-    return;
-  }
-  viewModel._isSearchInProgress = true;
-  viewModel._wasGeocodeCancelled = false;
-  let i;
-  let result;
-  for (i = 0; i < geocoderServices.length; i++) {
-    if (viewModel._wasGeocodeCancelled) {
-      return;
-    }
-    result = await attemptGeocode(geocoderServices[i], query, geocodeType);
-    if (defined_default(result) && result.state === "fulfilled" && result.value.length > 0) {
-      break;
-    }
-  }
-  if (viewModel._wasGeocodeCancelled) {
-    return;
-  }
-  viewModel._isSearchInProgress = false;
-  clearCredits(viewModel);
-  const geocoderResults = result.value;
-  if (result.state === "fulfilled" && defined_default(geocoderResults) && geocoderResults.length > 0) {
-    viewModel._searchText = geocoderResults[0].displayName;
-    viewModel.destinationFound(viewModel, geocoderResults[0].destination);
-    const credits = updateCredits2(
-      viewModel,
-      GeocoderService_default.getCreditsFromResult(geocoderResults[0])
-    );
-    if (!defined_default(credits)) {
-      updateCredit(viewModel, geocoderServices[i].credit);
-    }
-    return;
-  }
-  viewModel._searchText = `${query} (not found)`;
-}
-function updateCredit(viewModel, credit) {
-  if (defined_default(credit) && !viewModel._scene.isDestroyed() && !viewModel._scene.frameState.creditDisplay.isDestroyed()) {
-    viewModel._scene.frameState.creditDisplay.addStaticCredit(credit);
-    viewModel._previousCredits.push(credit);
-  }
-}
-function updateCredits2(viewModel, credits) {
-  if (defined_default(credits)) {
-    credits.forEach((credit) => updateCredit(viewModel, credit));
-  }
-  return credits;
-}
-function clearCredits(viewModel) {
-  if (!viewModel._scene.isDestroyed() && !viewModel._scene.frameState.creditDisplay.isDestroyed()) {
-    viewModel._previousCredits.forEach((credit) => {
-      viewModel._scene.frameState.creditDisplay.removeStaticCredit(credit);
-    });
-  }
-  viewModel._previousCredits.length = 0;
-}
-function adjustSuggestionsScroll(viewModel, focusedItemIndex) {
-  const container = getElement_default(viewModel._viewContainer);
-  const searchResults = container.getElementsByClassName("search-results")[0];
-  const listItems = container.getElementsByTagName("li");
-  const element = listItems[focusedItemIndex];
-  if (focusedItemIndex === 0) {
-    searchResults.scrollTop = 0;
-    return;
-  }
-  const offsetTop = element.offsetTop;
-  if (offsetTop + element.clientHeight > searchResults.clientHeight) {
-    searchResults.scrollTop = offsetTop + element.clientHeight;
-  } else if (offsetTop < searchResults.scrollTop) {
-    searchResults.scrollTop = offsetTop;
-  }
-}
-function cancelGeocode(viewModel) {
-  if (viewModel._isSearchInProgress) {
-    viewModel._isSearchInProgress = false;
-    viewModel._wasGeocodeCancelled = true;
-  }
-}
-function hasOnlyWhitespace(string) {
-  return /^\s*$/.test(string);
-}
-function clearSuggestions(viewModel) {
-  knockout_default.getObservable(viewModel, "_suggestions").removeAll();
-}
-async function updateSearchSuggestions(viewModel) {
-  if (!viewModel.autoComplete) {
-    return;
-  }
-  const query = viewModel._searchText;
-  clearSuggestions(viewModel);
-  clearCredits(viewModel);
-  if (hasOnlyWhitespace(query)) {
-    return;
-  }
-  for (const service of viewModel._geocoderServices) {
-    const newResults = await service.geocode(query, GeocodeType_default.AUTOCOMPLETE);
-    viewModel._suggestions = viewModel._suggestions.concat(newResults);
-    if (newResults.length > 0) {
-      let useDefaultCredit = true;
-      newResults.forEach((result) => {
-        const credits = GeocoderService_default.getCreditsFromResult(result);
-        useDefaultCredit = useDefaultCredit && !defined_default(credits);
-        updateCredits2(viewModel, credits);
-      });
-      if (useDefaultCredit) {
-        updateCredit(viewModel, service.credit);
-      }
-    }
-    if (viewModel._suggestions.length >= 5) {
-      return;
-    }
-  }
-}
-GeocoderViewModel.flyToDestination = flyToDestination;
-GeocoderViewModel._updateSearchSuggestions = updateSearchSuggestions;
-GeocoderViewModel._adjustSuggestionsScroll = adjustSuggestionsScroll;
-GeocoderViewModel.prototype.isDestroyed = function() {
-  return false;
-};
-GeocoderViewModel.prototype.destroy = function() {
-  clearCredits(this);
-  return destroyObject_default(this);
-};
-var GeocoderViewModel_default = GeocoderViewModel;
-
-// packages/widgets/Source/Geocoder/Geocoder.js
-var startSearchPath = "M29.772,26.433l-7.126-7.126c0.96-1.583,1.523-3.435,1.524-5.421C24.169,8.093,19.478,3.401,13.688,3.399C7.897,3.401,3.204,8.093,3.204,13.885c0,5.789,4.693,10.481,10.484,10.481c1.987,0,3.839-0.563,5.422-1.523l7.128,7.127L29.772,26.433zM7.203,13.885c0.006-3.582,2.903-6.478,6.484-6.486c3.579,0.008,6.478,2.904,6.484,6.486c-0.007,3.58-2.905,6.476-6.484,6.484C10.106,20.361,7.209,17.465,7.203,13.885z";
-var stopSearchPath = "M24.778,21.419 19.276,15.917 24.777,10.415 21.949,7.585 16.447,13.087 10.945,7.585 8.117,10.415 13.618,15.917 8.116,21.419 10.946,24.248 16.447,18.746 21.948,24.248z";
-function Geocoder(options) {
-  if (!defined_default(options) || !defined_default(options.container)) {
-    throw new DeveloperError_default("options.container is required.");
-  }
-  if (!defined_default(options.scene)) {
-    throw new DeveloperError_default("options.scene is required.");
-  }
-  const container = getElement_default(options.container);
-  const viewModel = new GeocoderViewModel_default(options);
-  viewModel._startSearchPath = startSearchPath;
-  viewModel._stopSearchPath = stopSearchPath;
-  const form = document.createElement("form");
-  form.setAttribute("data-bind", "submit: search");
-  const textBox = document.createElement("input");
-  textBox.type = "search";
-  textBox.className = "cesium-geocoder-input";
-  textBox.setAttribute("placeholder", "Enter an address or landmark...");
-  textBox.setAttribute(
-    "data-bind",
-    'textInput: searchText,disable: isSearchInProgress,event: { keyup: handleKeyUp, keydown: handleKeyDown, mouseover: deselectSuggestion },css: { "cesium-geocoder-input-wide" : keepExpanded || searchText.length > 0 },hasFocus: _focusTextbox'
-  );
-  this._onTextBoxFocus = function() {
-    setTimeout(function() {
-      textBox.select();
-    }, 0);
-  };
-  textBox.addEventListener("focus", this._onTextBoxFocus, false);
-  form.appendChild(textBox);
-  this._textBox = textBox;
-  const searchButton = document.createElement("span");
-  searchButton.className = "cesium-geocoder-searchButton";
-  searchButton.setAttribute(
-    "data-bind",
-    "click: search,cesiumSvgPath: { path: isSearchInProgress ? _stopSearchPath : _startSearchPath, width: 32, height: 32 }"
-  );
-  form.appendChild(searchButton);
-  container.appendChild(form);
-  const searchSuggestionsContainer = document.createElement("div");
-  searchSuggestionsContainer.className = "search-results";
-  searchSuggestionsContainer.setAttribute(
-    "data-bind",
-    "visible: _suggestionsVisible"
-  );
-  const suggestionsList = document.createElement("ul");
-  suggestionsList.setAttribute("data-bind", "foreach: _suggestions");
-  const suggestions = document.createElement("li");
-  suggestionsList.appendChild(suggestions);
-  suggestions.setAttribute(
-    "data-bind",
-    "text: $data.displayName, click: $parent.activateSuggestion, event: { mouseover: $parent.handleMouseover}, css: { active: $data === $parent._selectedSuggestion }"
-  );
-  searchSuggestionsContainer.appendChild(suggestionsList);
-  container.appendChild(searchSuggestionsContainer);
-  knockout_default.applyBindings(viewModel, form);
-  knockout_default.applyBindings(viewModel, searchSuggestionsContainer);
-  this._container = container;
-  this._searchSuggestionsContainer = searchSuggestionsContainer;
-  this._viewModel = viewModel;
-  this._form = form;
-  this._onInputBegin = function(e) {
-    let target = e.target;
-    if (typeof e.composedPath === "function") {
-      target = e.composedPath()[0];
-    }
-    if (!container.contains(target)) {
-      viewModel._focusTextbox = false;
-      viewModel.hideSuggestions();
-    }
-  };
-  this._onInputEnd = function(e) {
-    viewModel._focusTextbox = true;
-    viewModel.showSuggestions();
-  };
-  if (FeatureDetection_default.supportsPointerEvents()) {
-    document.addEventListener("pointerdown", this._onInputBegin, true);
-    container.addEventListener("pointerup", this._onInputEnd, true);
-    container.addEventListener("pointercancel", this._onInputEnd, true);
-  } else {
-    document.addEventListener("mousedown", this._onInputBegin, true);
-    container.addEventListener("mouseup", this._onInputEnd, true);
-    document.addEventListener("touchstart", this._onInputBegin, true);
-    container.addEventListener("touchend", this._onInputEnd, true);
-    container.addEventListener("touchcancel", this._onInputEnd, true);
-  }
-}
-Object.defineProperties(Geocoder.prototype, {
-  /**
-   * Gets the parent container.
-   * @memberof Geocoder.prototype
-   *
-   * @type {Element}
-   */
-  container: {
-    get: function() {
-      return this._container;
-    }
-  },
-  /**
-   * Gets the parent container.
-   * @memberof Geocoder.prototype
-   *
-   * @type {Element}
-   */
-  searchSuggestionsContainer: {
-    get: function() {
-      return this._searchSuggestionsContainer;
-    }
-  },
-  /**
-   * Gets the view model.
-   * @memberof Geocoder.prototype
-   *
-   * @type {GeocoderViewModel}
-   */
-  viewModel: {
-    get: function() {
-      return this._viewModel;
-    }
-  }
-});
-Geocoder.prototype.isDestroyed = function() {
-  return false;
-};
-Geocoder.prototype.destroy = function() {
-  const container = this._container;
-  if (FeatureDetection_default.supportsPointerEvents()) {
-    document.removeEventListener("pointerdown", this._onInputBegin, true);
-    container.removeEventListener("pointerup", this._onInputEnd, true);
-  } else {
-    document.removeEventListener("mousedown", this._onInputBegin, true);
-    container.removeEventListener("mouseup", this._onInputEnd, true);
-    document.removeEventListener("touchstart", this._onInputBegin, true);
-    container.removeEventListener("touchend", this._onInputEnd, true);
-  }
-  this._viewModel.destroy();
-  knockout_default.cleanNode(this._form);
-  knockout_default.cleanNode(this._searchSuggestionsContainer);
-  container.removeChild(this._form);
-  container.removeChild(this._searchSuggestionsContainer);
-  this._textBox.removeEventListener("focus", this._onTextBoxFocus, false);
-  return destroyObject_default(this);
-};
-var Geocoder_default = Geocoder;
 
 // packages/widgets/Source/HomeButton/HomeButtonViewModel.js
 function HomeButtonViewModel(scene, duration) {
