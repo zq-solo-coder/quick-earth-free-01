@@ -9195,7 +9195,7 @@ export function addCustomImageTileRules(name: string, rule: IImageTileRule): voi
     */
 export function getImageTileUrls(tileName: string): IImageTileRule;
 
-export function init(token?: string): void;
+export function init(token?: string, freeVersion?: boolean): void;
 export function auth(): Promise<void>;
 
 /**
