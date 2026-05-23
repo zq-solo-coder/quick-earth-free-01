@@ -3,3 +3,6 @@ package-lock.json
 yarn.lock
 dist
 public/platforms/**
+# Build artifacts
+.pnpm-store
+dist
